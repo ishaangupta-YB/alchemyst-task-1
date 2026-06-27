@@ -40,7 +40,20 @@ Severity legend:
   the server's per-turn reset.
 - `processDeliveredMessage` cancels a pending `TOOL_ACK` timer when the matching
   `TOOL_RESULT` is processed, fixing the ack/result race.
-- Added regression tests in `src/lib/__tests__/controller.test.ts` for the above.
+- Removed the fake `RESUME_ACK` event from `src/lib/connection.ts`. The state
+  machine now transitions out of `resuming` on the real client-side
+  `RESUME_SENT` event, and the controller no longer fabricates a protocol
+  acknowledgement.
+- Fixed `src/lib/connection.ts` so that `TOOL_RESULT_RECEIVED` uses the caller's
+  outstanding tool-call count and active-stream flag to decide between
+  `tool_call_pending`, `streaming`, and `connected`. The controller feeds these
+  values from a `pendingToolCalls` set and a `hasActiveStream` flag.
+- `processDeliveredMessage` now drives the connection state machine from server
+  messages (`STREAM_START`, `TOOL_CALL_RECEIVED`, `TOOL_RESULT_RECEIVED`,
+  `STREAM_END`) so that sub-states (`streaming`, `tool_call_pending`) are no
+  longer stale.
+- Added regression tests in `src/lib/__tests__/controller.test.ts` and
+  `src/lib/__tests__/connection.test.ts` for the above.
 
 ## Test gaps observed
 
@@ -49,4 +62,5 @@ Severity legend:
 - No test for verifying a `TOOL_ACK` is *not* sent after the matching `TOOL_RESULT` arrives first.
 - No test for the `TOOL_ACK` timeout race (late ack after result).
 - No test for processing replayed `PING`s and ensuring they are not double-acked.
+- No controller test that observes the sub-state transitions (`streaming` → `tool_call_pending` → `streaming`) end-to-end; only the state-machine unit tests cover this.
 

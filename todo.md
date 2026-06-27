@@ -44,3 +44,15 @@
 - [x] Expand buffer/diff engine edge-case tests
 - [x] Final clean build + test check
 - [x] Create `.AGENT_DONE`
+
+## Senior review fixes
+- [x] Remove fake `RESUME_ACK`; transition out of `resuming` on `RESUME_SENT`
+- [x] Track outstanding tool-call count so `tool_call_pending` returns to streaming/connected correctly
+- [ ] Per-message-type protocol validation
+- [ ] Stop recording duplicate/out-of-order server events in the visible timeline
+- [ ] Lazy context diff children for large payloads
+- [ ] Close state transition when no socket exists
+- [ ] Auto-scroll only when user is near bottom
+- [ ] Remove dead `eventForServerMessage` placeholder helpers
+- [ ] Fix `ContextPanel` scrubber index reset
+- [ ] Type `StatusBadge` with `ControllerStatus` exhaustively

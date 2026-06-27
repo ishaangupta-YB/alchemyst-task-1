@@ -4,6 +4,7 @@ import {
   ConnectionState,
   transition,
   type ConnectionEvent,
+  type TransitionContext,
 } from './connection';
 import {
   applyContextSnapshot,
@@ -92,6 +93,10 @@ export class AgentController {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   /** Heartbeat seq values for which a PONG has already been sent. */
   private ackedPingSeqs: Set<number> = new Set();
+  /** Tool calls that are still awaiting a TOOL_RESULT. */
+  private pendingToolCalls: Set<string> = new Set();
+  /** Whether the current stream has seen a TOKEN and not yet STREAM_END. */
+  private hasActiveStream = false;
   private reconnectDelayMs = 500;
   private closingIntentionally = false;
 
@@ -142,8 +147,12 @@ export class AgentController {
     this.emitSnapshot();
   }
 
-  private transition(event: ConnectionEvent, error?: string): void {
-    const result = transition(this.connectionState, event);
+  private transition(
+    event: ConnectionEvent,
+    error?: string,
+    context?: TransitionContext,
+  ): void {
+    const result = transition(this.connectionState, event, context);
     this.setConnectionState(result.state, error);
     if (result.effect === 'send_resume') {
       this.sendResume();
@@ -168,9 +177,10 @@ export class AgentController {
       this.transition({ type: ConnectionEventType.SOCKET_OPEN });
       this.reconnectDelayMs = 500;
       if (this.connectionState === ConnectionState.RESUMING) {
-        // The protocol does not define a RESUME_ACK, so we treat the RESUME
-        // send as acknowledged for the purposes of the state machine.
-        this.transition({ type: ConnectionEventType.RESUME_ACK });
+        // RESUME is sent automatically by the SOCKET_OPEN transition's effect.
+        // Leave the resuming state as soon as the RESUME message has been sent;
+        // the protocol does not define a RESUME_ACK message.
+        this.transition({ type: ConnectionEventType.RESUME_SENT });
       }
     });
 
@@ -247,6 +257,8 @@ export class AgentController {
     this.lastProcessedSeq = 0;
     this.buffer.reset(1);
     this.ackedPingSeqs.clear();
+    this.pendingToolCalls.clear();
+    this.hasActiveStream = false;
     this.send({ type: MessageType.USER_MESSAGE, content });
   }
 
@@ -328,11 +340,34 @@ export class AgentController {
   private processDeliveredMessage(message: ServerMessage): void {
     this.lastProcessedSeq = message.seq;
 
+    if (message.type === MessageType.TOKEN) {
+      if (!this.hasActiveStream) {
+        this.transition({
+          type: ConnectionEventType.STREAM_START,
+          streamId: message.stream_id,
+        });
+        this.hasActiveStream = true;
+      }
+    }
+
     if (isContextSnapshotMessage(message)) {
       this.contextHistory = applyContextSnapshot(this.contextHistory, message);
     }
 
     if (isToolCallMessage(message)) {
+      this.pendingToolCalls.add(message.call_id);
+      this.transition(
+        {
+          type: ConnectionEventType.TOOL_CALL_RECEIVED,
+          callId: message.call_id,
+          streamId: message.stream_id,
+        },
+        undefined,
+        {
+          pendingToolCalls: this.pendingToolCalls.size,
+          hasActiveStream: this.hasActiveStream,
+        },
+      );
       this.scheduleToolAck(message.call_id);
     }
 
@@ -345,6 +380,31 @@ export class AgentController {
         clearTimeout(timer);
         this.toolAckTimers.delete(message.call_id);
       }
+
+      const hadPending = this.pendingToolCalls.has(message.call_id);
+      this.transition(
+        {
+          type: ConnectionEventType.TOOL_RESULT_RECEIVED,
+          callId: message.call_id,
+          streamId: message.stream_id,
+        },
+        undefined,
+        {
+          pendingToolCalls: hadPending
+            ? this.pendingToolCalls.size - 1
+            : this.pendingToolCalls.size,
+          hasActiveStream: this.hasActiveStream,
+        },
+      );
+      this.pendingToolCalls.delete(message.call_id);
+    }
+
+    if (message.type === MessageType.STREAM_END) {
+      this.hasActiveStream = false;
+      this.transition({
+        type: ConnectionEventType.STREAM_END,
+        streamId: message.stream_id,
+      });
     }
 
     this.streams = applyServerMessage(this.streams, message);

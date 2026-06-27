@@ -42,7 +42,6 @@ export enum ConnectionEventType {
   TOOL_RESULT_RECEIVED = 'TOOL_RESULT_RECEIVED',
   STREAM_END = 'STREAM_END',
   RESUME_SENT = 'RESUME_SENT',
-  RESUME_ACK = 'RESUME_ACK',
   CLOSE_REQUESTED = 'CLOSE_REQUESTED',
 }
 
@@ -63,7 +62,6 @@ type ToolResultReceivedEvent = {
 };
 type StreamEndEvent = { type: ConnectionEventType.STREAM_END; streamId: string };
 type ResumeSentEvent = { type: ConnectionEventType.RESUME_SENT };
-type ResumeAckEvent = { type: ConnectionEventType.RESUME_ACK };
 type CloseRequestedEvent = { type: ConnectionEventType.CLOSE_REQUESTED };
 
 export type ConnectionEvent =
@@ -76,7 +74,6 @@ export type ConnectionEvent =
   | ToolResultReceivedEvent
   | StreamEndEvent
   | ResumeSentEvent
-  | ResumeAckEvent
   | CloseRequestedEvent;
 
 export type StateTransition = {
@@ -84,9 +81,17 @@ export type StateTransition = {
   effect?: 'send_resume';
 };
 
+export type TransitionContext = {
+  /** Number of tool calls that are still awaiting a TOOL_RESULT. */
+  pendingToolCalls: number;
+  /** Whether the current stream has seen at least one TOKEN and not yet STREAM_END. */
+  hasActiveStream: boolean;
+};
+
 export function transition(
   state: ConnectionState,
   event: ConnectionEvent,
+  context?: TransitionContext,
 ): StateTransition {
   switch (event.type) {
     case ConnectionEventType.CONNECT_REQUESTED:
@@ -102,12 +107,6 @@ export function transition(
       return { state: ConnectionState.CONNECTED };
 
     case ConnectionEventType.RESUME_SENT:
-      if (state === ConnectionState.RESUMING) {
-        return { state };
-      }
-      return { state };
-
-    case ConnectionEventType.RESUME_ACK:
       if (state === ConnectionState.RESUMING) {
         return { state: ConnectionState.CONNECTED };
       }
@@ -129,16 +128,26 @@ export function transition(
       }
       return { state };
 
-    case ConnectionEventType.TOOL_RESULT_RECEIVED:
-      // If there are pending tool calls remaining, stay in tool_call_pending.
-      // The caller is responsible for tracking outstanding tool-call count.
+    case ConnectionEventType.TOOL_RESULT_RECEIVED: {
+      // The caller tracks the actual outstanding count and active-stream flag.
+      const pending = context?.pendingToolCalls ?? 1;
+      const remaining = Math.max(pending - 1, 0);
+
       if (state === ConnectionState.TOOL_CALL_PENDING) {
-        return { state };
+        if (remaining > 0) {
+          return { state: ConnectionState.TOOL_CALL_PENDING };
+        }
+        return {
+          state: context?.hasActiveStream
+            ? ConnectionState.STREAMING
+            : ConnectionState.CONNECTED,
+        };
       }
       if (state === ConnectionState.STREAMING) {
         return { state };
       }
       return { state };
+    }
 
     case ConnectionEventType.STREAM_END:
       if (state === ConnectionState.TOOL_CALL_PENDING) {

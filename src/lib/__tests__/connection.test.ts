@@ -37,12 +37,42 @@ describe('connection state machine', () => {
   });
 
   it('stays in tool_call_pending when a result arrives while other calls are pending', () => {
-    const next = transition(ConnectionState.TOOL_CALL_PENDING, {
-      type: ConnectionEventType.TOOL_RESULT_RECEIVED,
-      callId: 'tc1',
-      streamId: 's1',
-    });
+    const next = transition(
+      ConnectionState.TOOL_CALL_PENDING,
+      {
+        type: ConnectionEventType.TOOL_RESULT_RECEIVED,
+        callId: 'tc1',
+        streamId: 's1',
+      },
+      { pendingToolCalls: 2, hasActiveStream: true },
+    );
     expect(next.state).toBe(ConnectionState.TOOL_CALL_PENDING);
+  });
+
+  it('returns to streaming when the last pending tool result arrives and a stream is active', () => {
+    const next = transition(
+      ConnectionState.TOOL_CALL_PENDING,
+      {
+        type: ConnectionEventType.TOOL_RESULT_RECEIVED,
+        callId: 'tc1',
+        streamId: 's1',
+      },
+      { pendingToolCalls: 1, hasActiveStream: true },
+    );
+    expect(next.state).toBe(ConnectionState.STREAMING);
+  });
+
+  it('returns to connected when the last pending tool result arrives without an active stream', () => {
+    const next = transition(
+      ConnectionState.TOOL_CALL_PENDING,
+      {
+        type: ConnectionEventType.TOOL_RESULT_RECEIVED,
+        callId: 'tc1',
+        streamId: 's1',
+      },
+      { pendingToolCalls: 1, hasActiveStream: false },
+    );
+    expect(next.state).toBe(ConnectionState.CONNECTED);
   });
 
   it('returns to connected when the stream ends', () => {
@@ -61,9 +91,9 @@ describe('connection state machine', () => {
     expect(next.effect).toBe('send_resume');
   });
 
-  it('moves from resuming to connected on resume ack', () => {
+  it('moves from resuming to connected when resume is sent', () => {
     const next = transition(ConnectionState.RESUMING, {
-      type: ConnectionEventType.RESUME_ACK,
+      type: ConnectionEventType.RESUME_SENT,
     });
     expect(next.state).toBe(ConnectionState.CONNECTED);
   });
