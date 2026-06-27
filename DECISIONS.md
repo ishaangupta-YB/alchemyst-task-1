@@ -4,7 +4,7 @@
 I chose a `Map<number, ServerMessage>` keyed by `seq`, plus a single `nextSeq` cursor. Messages that match the cursor are emitted immediately; others are buffered. This gives O(1) insertion and contiguous O(k) delivery when a run completes. A Map handles duplicate detection naturally (`has`).
 
 ## Layout-shift prevention
-The in-progress token stream uses a single text container. When a `TOOL_CALL` arrives, the text container is left in place and a tool card is appended below it, so the existing text never re-measures. Resume continues the same container afterwards.
+The stream is modelled as an alternating sequence of `text` and `tool_call` blocks. When a `TOOL_CALL` arrives, the current streaming text block is marked `complete` (frozen in place) and a tool card is appended below it. When `TOOL_RESULT` arrives, tokens resume in a brand-new `text` block. Because existing blocks are never mutated after completion, the DOM never re-measures or rewrites already-rendered text, eliminating flicker, reflow, and duplication.
 
 ## DOM-consumed vs socket-received
 The application tracks `lastProcessedSeq`: it advances only when the buffer delivers a message and React has rendered the resulting DOM update. On reconnect the controller sends `RESUME(lastProcessedSeq)`. Replayed events are fed through the same `ReorderBuffer`, so deduplication is uniform for normal and replayed traffic.

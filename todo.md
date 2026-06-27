@@ -11,12 +11,12 @@
 - [x] Validate `npm install`, `npm run build`, `npm test`
 
 ## Phase 1 — Streaming chat + tool-call interruptions
-- [ ] Build client WebSocket controller
-- [ ] Render incremental token stream
-- [ ] Freeze in-progress text on TOOL_CALL and render tool card
-- [ ] Send TOOL_ACK within 2 seconds
-- [ ] Resume stream on TOOL_RESULT without duplication
-- [ ] Support sequential tool calls
+- [x] Build client WebSocket controller
+- [x] Render incremental token stream
+- [x] Freeze in-progress text on TOOL_CALL and render tool card
+- [x] Send TOOL_ACK within 2 seconds
+- [x] Resume stream on TOOL_RESULT without duplication
+- [x] Support sequential tool calls
 
 ## Phase 2 — Agent trace timeline
 - [ ] Collapsible side panel of protocol events
