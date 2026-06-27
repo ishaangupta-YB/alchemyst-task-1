@@ -172,11 +172,24 @@ export class AgentController {
 
     this.cancelReconnect();
     this.closingIntentionally = false;
+    // A manual connect from a terminal state is a fresh attempt (e.g. the user
+    // or the health poller saw the backend recover after a run of failures).
+    // Reset the reconnect budget so the controller does not immediately error
+    // out again due to a previously exhausted cap.
+    if (
+      this.connectionState === ConnectionState.ERROR ||
+      this.connectionState === ConnectionState.CLOSED
+    ) {
+      this.reconnectAttempts = 0;
+      this.reconnectDelayMs = 500;
+    }
     this.transition({ type: ConnectionEventType.CONNECT_REQUESTED });
     const socket = this.createSocket(this.url);
     this.socket = socket;
+    let sawOpen = false;
 
     socket.addEventListener('open', () => {
+      sawOpen = true;
       // Server replays missed events after RESUME, so reset the buffer to the
       // next expected sequence before sending it.
       if (this.connectionState === ConnectionState.RECONNECTING) {
@@ -201,13 +214,31 @@ export class AgentController {
         this.closingIntentionally = false;
         this.transition({ type: ConnectionEventType.CLOSE_REQUESTED });
       } else {
+        // A close that fires before the socket ever opened on the initial
+        // connection attempt usually means the backend refused or aborted the
+        // handshake (e.g. the proxy rejected the upgrade because the agent
+        // server is down). Without this guard the controller treats the 1006
+        // "WebSocket is closed before the connection is established" event as
+        // retryable and loops forever.
         const fatal =
-          event.code === 1011 || event.reason === 'agent backend unreachable';
+          event.code === 1011 ||
+          event.reason === 'agent backend unreachable' ||
+          (!sawOpen && this.connectionState === ConnectionState.CONNECTING);
+        const fatalError =
+          event.reason || 'WebSocket closed before connection established';
         this.transition(
           { type: ConnectionEventType.SOCKET_CLOSE, code: event.code },
-          fatal ? event.reason || 'agent backend unreachable' : undefined,
+          fatal ? fatalError : undefined,
         );
-        if (!fatal) {
+        // The pure state machine only maps 1011 to ERROR. Override it for the
+        // other fatal cases so the UI lands in a stable error state.
+        if (
+          fatal &&
+          this.connectionState !== ConnectionState.ERROR &&
+          this.connectionState !== ConnectionState.CLOSED
+        ) {
+          this.setConnectionState(ConnectionState.ERROR, fatalError);
+        } else if (!fatal) {
           this.scheduleReconnect();
         }
       }

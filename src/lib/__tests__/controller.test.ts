@@ -442,6 +442,24 @@ describe('AgentController', () => {
       expect(snapshots.at(-1)?.status).toBe('closed');
     });
 
+    it('does not reconnect when the close event fires before the open event on the first connection', () => {
+      const { controller, sockets, snapshots } = createReconnectController();
+      controller.connect();
+      // The browser reports "WebSocket is closed before the connection is
+      // established" when the close event fires before open. This must be
+      // treated as fatal so the UI does not loop forever.
+      sockets[0].dispatchEvent(new CloseEvent('close', { code: 1006 }));
+
+      expect(snapshots.at(-1)?.status).toBe('error');
+      expect(snapshots.at(-1)?.error).toBe(
+        'WebSocket closed before connection established',
+      );
+
+      jest.advanceTimersByTime(120000);
+      expect(sockets.length).toBe(1);
+      expect(snapshots.at(-1)?.status).toBe('error');
+    });
+
     it('does not reconnect after a 1011 backend-unreachable close', () => {
       const { socket, sockets, snapshots } = createController();
       openSocket(socket);
@@ -532,6 +550,34 @@ describe('AgentController', () => {
       expect(newSocket.sent[0]).toEqual(
         JSON.stringify({ type: MessageType.RESUME, last_seq: 2 }),
       );
+    });
+
+    it('resets the reconnect budget when connect() is called after a fatal error', () => {
+      const { controller, sockets, snapshots } = createReconnectController(2);
+      controller.connect();
+      openSocket(sockets[0]);
+
+      // Fail two reconnect attempts to exhaust the budget.
+      sockets[0].dispatchEvent(new CloseEvent('close'));
+      for (let i = 0; i < 2; i += 1) {
+        jest.advanceTimersToNextTimer();
+        sockets[sockets.length - 1].dispatchEvent(new CloseEvent('close'));
+      }
+      jest.runOnlyPendingTimers();
+      expect(snapshots.at(-1)?.status).toBe('error');
+      expect(sockets.length).toBe(3);
+
+      // A new manual connect (e.g. triggered by the health poller after the
+      // backend recovers) should get a fresh retry budget.
+      controller.connect();
+      openSocket(sockets[3]);
+      expect(snapshots.at(-1)?.status).toBe('open');
+
+      // A subsequent drop should reconnect again, not immediately run out of budget.
+      sockets[3].dispatchEvent(new CloseEvent('close'));
+      expect(snapshots.at(-1)?.status).toBe('reconnecting');
+      jest.advanceTimersToNextTimer();
+      expect(sockets.length).toBe(5);
     });
 
     it('gives up after the configured number of reconnection attempts', () => {
