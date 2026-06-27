@@ -159,6 +159,11 @@ export function transition(
       if (state === ConnectionState.CLOSED) {
         return { state };
       }
+      // 1011 is used by the proxy when the agent backend is unreachable.
+      // Retrying immediately is pointless and spammy, so treat it as fatal.
+      if (event.code === 1011) {
+        return { state: ConnectionState.ERROR };
+      }
       if (
         state === ConnectionState.CONNECTING ||
         state === ConnectionState.CONNECTED ||

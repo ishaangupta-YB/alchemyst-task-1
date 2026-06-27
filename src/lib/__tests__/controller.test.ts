@@ -441,6 +441,26 @@ describe('AgentController', () => {
       expect(snapshots.at(-1)?.status).toBe('closed');
     });
 
+    it('does not reconnect after a 1011 backend-unreachable close', () => {
+      const { socket, sockets, snapshots } = createController();
+      openSocket(socket);
+      expect(snapshots.at(-1)?.status).toBe('open');
+
+      socket.dispatchEvent(
+        new CloseEvent('close', {
+          code: 1011,
+          reason: 'agent backend unreachable',
+        }),
+      );
+      expect(snapshots.at(-1)?.status).toBe('error');
+      expect(snapshots.at(-1)?.error).toBe('agent backend unreachable');
+
+      // No reconnect timer should fire.
+      jest.advanceTimersByTime(120000);
+      expect(snapshots.at(-1)?.status).toBe('error');
+      expect(sockets.length).toBe(1);
+    });
+
     it('transitions to closed when close() is called while reconnecting', () => {
       const { controller, socket, snapshots } = createController();
       openSocket(socket);

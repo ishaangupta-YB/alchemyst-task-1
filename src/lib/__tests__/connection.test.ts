@@ -121,6 +121,23 @@ describe('connection state machine', () => {
     }
   });
 
+  it('treats a 1011 close as a fatal error instead of reconnecting', () => {
+    for (const state of [
+      ConnectionState.CONNECTING,
+      ConnectionState.CONNECTED,
+      ConnectionState.STREAMING,
+      ConnectionState.TOOL_CALL_PENDING,
+      ConnectionState.RESUMING,
+      ConnectionState.RECONNECTING,
+    ]) {
+      const next = transition(state, {
+        type: ConnectionEventType.SOCKET_CLOSE,
+        code: 1011,
+      });
+      expect(next.state).toBe(ConnectionState.ERROR);
+    }
+  });
+
   it('ignores redundant connect requests', () => {
     const next = transition(ConnectionState.CONNECTED, {
       type: ConnectionEventType.CONNECT_REQUESTED,

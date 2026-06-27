@@ -187,7 +187,7 @@ export class AgentController {
       }
     });
 
-    socket.addEventListener('close', () => {
+    socket.addEventListener('close', (event: CloseEvent) => {
       this.socket = null;
       this.clearTimers();
       this.cancelReconnect();
@@ -195,8 +195,15 @@ export class AgentController {
         this.closingIntentionally = false;
         this.transition({ type: ConnectionEventType.CLOSE_REQUESTED });
       } else {
-        this.transition({ type: ConnectionEventType.SOCKET_CLOSE });
-        this.scheduleReconnect();
+        const fatal =
+          event.code === 1011 || event.reason === 'agent backend unreachable';
+        this.transition(
+          { type: ConnectionEventType.SOCKET_CLOSE, code: event.code },
+          fatal ? event.reason || 'agent backend unreachable' : undefined,
+        );
+        if (!fatal) {
+          this.scheduleReconnect();
+        }
       }
     });
 
