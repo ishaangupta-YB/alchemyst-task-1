@@ -239,6 +239,39 @@ describe('AgentController', () => {
     expect(snapshots.at(-1)?.streams.s1.blocks[0]).toMatchObject({ text: 'A' });
   });
 
+  it('does not record duplicate server events in the timeline', () => {
+    const { socket, snapshots } = createController();
+    openSocket(socket);
+
+    socket.dispatchEvent(serverMessage({ type: MessageType.TOKEN, seq: 1, stream_id: 's1', text: 'A' }));
+    socket.dispatchEvent(serverMessage({ type: MessageType.TOKEN, seq: 1, stream_id: 's1', text: 'B' }));
+
+    const latest = snapshots.at(-1);
+    expect(latest?.traceEvents).toHaveLength(1);
+    expect(latest?.timelineEntries).toHaveLength(1);
+    expect(latest?.timelineEntries[0]).toMatchObject({ kind: 'token_batch', count: 1 });
+  });
+
+  it('records out-of-order server events only after they are deliverable', () => {
+    const { socket, snapshots } = createController();
+    openSocket(socket);
+
+    socket.dispatchEvent(serverMessage({ type: MessageType.TOKEN, seq: 2, stream_id: 's1', text: ' world' }));
+
+    const afterOutOfOrder = snapshots.at(-1);
+    expect(afterOutOfOrder?.streams.s1).toBeUndefined();
+    expect(afterOutOfOrder?.traceEvents).toHaveLength(0);
+    expect(afterOutOfOrder?.timelineEntries).toHaveLength(0);
+
+    socket.dispatchEvent(serverMessage({ type: MessageType.TOKEN, seq: 1, stream_id: 's1', text: 'Hello' }));
+
+    const latest = snapshots.at(-1);
+    expect(latest?.streams.s1.blocks[0]).toMatchObject({ text: 'Hello world' });
+    expect(latest?.traceEvents).toHaveLength(2);
+    expect(latest?.timelineEntries).toHaveLength(1);
+    expect(latest?.timelineEntries[0]).toMatchObject({ kind: 'token_batch', count: 2 });
+  });
+
   it('records server events as trace events', () => {
     const { socket, snapshots } = createController();
     openSocket(socket);

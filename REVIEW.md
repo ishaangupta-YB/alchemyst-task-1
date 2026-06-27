@@ -21,7 +21,7 @@ Severity legend:
 | HIGH | Fixed | `src/lib/connection.ts:132-141` | `TOOL_RESULT_RECEIVED` always stays in `tool_call_pending`, even when no tool calls are outstanding. The README state machine and the assignment both expect `tool_call_pending → streaming` when the last pending call resolves. | Make the state machine aware of outstanding tool-call count, or have `transition` accept the current pending count and return `STREAMING`/`CONNECTED` when it drops to zero. |
 | HIGH | Fixed | `src/lib/connection.ts:110-114`, `src/lib/controller.ts:167-172` | `RESUME_ACK` is not a message type in the protocol, but the state machine and controller depend on a self-generated `RESUME_ACK` event to leave the `resuming` state. This fakes protocol compliance. | Transition out of `resuming` on the first replayed server message (or immediately after sending `RESUME` if no replay is available), and remove `RESUME_ACK` from the state machine. |
 | HIGH | Fixed | `src/lib/protocol.ts:117-127` | `isServerMessage` only checks `type` and integer `seq`. It does not validate the required fields for each message type (e.g., `TOKEN.text`, `TOOL_CALL.call_id`, `PING.challenge`). The rest of the code relies on those fields existing, so a malformed non-heartbeat message can corrupt stream/context state. | Add a per-message-type validator (switch on `type`) that checks all required fields and their primitive types. |
-| MED | Open | `src/lib/controller.ts:298` | Duplicate/out-of-order server messages are recorded in the trace timeline *before* the reorder buffer decides whether they are deliverable. This causes duplicate `PING`, `CONTEXT_SNAPSHOT`, etc. rows in the timeline during chaos mode. | Record the event only after the buffer confirms it is not a stale/duplicate, or record it in a separate "raw" log but do not promote duplicates to visible timeline entries. |
+| MED | Fixed | `src/lib/controller.ts:324-364` | Duplicate/out-of-order server messages are recorded in the trace timeline *before* the reorder buffer decides whether they are deliverable. This causes duplicate `PING`, `CONTEXT_SNAPSHOT`, etc. rows in the timeline during chaos mode. | Record the event only after the buffer confirms it is not a stale/duplicate. In-order messages are recorded immediately so their client response (e.g. PONG) appears after them in the trace; duplicates are ignored and out-of-order messages are only recorded once the contiguous gap closes. |
 | MED | Open | `src/lib/context.ts:58-74`, `src/lib/context.ts:84-131` | The diff engine eagerly builds the full recursive child array for every object node, even for collapsed subtrees. For the 500KB chaos-mode `CONTEXT_SNAPSHOT`, this creates and discards millions of diff nodes on every snapshot. | Build children lazily in the UI layer (e.g., a `getChildren(node)` helper) instead of pre-computing them in `diffJson`/`buildValueNode`. |
 | MED | Fixed | `src/lib/controller.ts:225-238` | `close()` sets `closingIntentionally = true` but only calls `socket?.close()`. If no socket exists, the state machine never transitions to `closed` and the UI stays in its previous state. | Transition the connection state to `CLOSED` directly in `close()` when there is no active socket. |
 | MED | Open | `src/app/AgentConsole.tsx:33-38` | The chat auto-scrolls on every snapshot change with `behavior: 'smooth'`. During chaos-mode bursts this fights user scrolling and can cause perceived jank/layout shift, especially when a `TOOL_CALL` card appears. | Only auto-scroll if the user is already near the bottom; otherwise leave scroll position untouched. |
@@ -78,6 +78,18 @@ Severity legend:
 - Corrected the Mermaid state-machine diagram in `README.md`: the transition
   out of `resuming` now labels the real `RESUME_SENT` event instead of the
   removed `RESUME_ACK`.
+
+### Iteration 5
+
+- Fixed timeline recording in `src/lib/controller.ts` so that only
+  non-duplicate, deliverable server events are promoted to the trace timeline.
+  In-order messages are recorded immediately (so an incoming `PING` appears
+  before its outgoing `PONG`), while duplicate `seq` values are ignored and
+  out-of-order messages are recorded only when the gap closes and the reorder
+  buffer delivers them.
+- Added regression tests in `src/lib/__tests__/controller.test.ts` verifying
+  that duplicate server events do not create duplicate timeline entries and
+  that out-of-order messages are only recorded once they become deliverable.
 
 ## Test gaps observed
 

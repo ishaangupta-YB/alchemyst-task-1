@@ -321,7 +321,16 @@ export class AgentController {
       return;
     }
 
-    this.recordServerEvent(parsed);
+    const expectedSeq = this.buffer.getExpectedSeq();
+    const isInOrder = parsed.seq === expectedSeq;
+
+    // Record in-order server events immediately so that, for example, an
+    // incoming PING appears in the trace before the outgoing PONG that replies
+    // to it. Duplicates and out-of-order messages are not recorded here; they
+    // are only promoted to the timeline once the reorder buffer delivers them.
+    if (isInOrder) {
+      this.recordServerEvent(parsed);
+    }
 
     if (isPingMessage(parsed)) {
       // Answer heartbeats immediately. We keep a Set keyed by seq so we never
@@ -336,12 +345,18 @@ export class AgentController {
 
     const result = this.buffer.push(parsed);
     if (result.duplicate) {
-      this.emitSnapshot();
       return;
     }
 
     for (const message of result.delivered) {
-      this.processDeliveredMessage(message);
+      // The in-order message was already recorded above so the client event
+      // (e.g. PONG) appears after it in the trace.
+      if (message.seq === parsed.seq && isInOrder) {
+        this.processDeliveredMessage(message);
+      } else {
+        this.recordServerEvent(message);
+        this.processDeliveredMessage(message);
+      }
     }
     this.emitSnapshot();
   }
