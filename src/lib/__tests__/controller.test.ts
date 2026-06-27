@@ -162,4 +162,31 @@ describe('AgentController', () => {
 
     expect(snapshots.at(-1)?.streams.s1.blocks[0]).toMatchObject({ text: 'A' });
   });
+
+  it('records server events as trace events', () => {
+    const { socket, snapshots } = createController();
+    openSocket(socket);
+
+    socket.dispatchEvent(serverMessage({ type: MessageType.TOKEN, seq: 1, stream_id: 's1', text: 'A' }));
+    socket.dispatchEvent(serverMessage({ type: MessageType.TOKEN, seq: 2, stream_id: 's1', text: 'B' }));
+
+    const latest = snapshots.at(-1);
+    expect(latest?.traceEvents).toHaveLength(2);
+    expect(latest?.traceEvents.every((event) => event.direction === 'server')).toBe(true);
+    expect(latest?.timelineEntries).toHaveLength(1);
+    expect(latest?.timelineEntries[0]).toMatchObject({ kind: 'token_batch', count: 2 });
+  });
+
+  it('records client PONG events as trace events', () => {
+    const { socket, snapshots } = createController();
+    openSocket(socket);
+
+    socket.dispatchEvent(serverMessage({ type: MessageType.PING, seq: 1, challenge: 'abc' }));
+    jest.advanceTimersByTime(150);
+
+    const latest = snapshots.at(-1);
+    expect(latest?.traceEvents).toHaveLength(2);
+    expect(latest?.traceEvents[0]?.direction).toBe('server');
+    expect(latest?.traceEvents[1]).toMatchObject({ direction: 'client', payload: { type: MessageType.PONG, echo: 'abc' } });
+  });
 });

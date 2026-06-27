@@ -19,11 +19,11 @@
 - [x] Support sequential tool calls
 
 ## Phase 2 — Agent trace timeline
-- [ ] Collapsible side panel of protocol events
-- [ ] Batch consecutive TOKEN rows with count/duration
-- [ ] Link TOOL_CALL/TOOL_RESULT by call_id
-- [ ] Bidirectional click-to-highlight
-- [ ] Filter bar by event type and content search
+- [x] Collapsible side panel of protocol events
+- [x] Batch consecutive TOKEN rows with count/duration
+- [x] Link TOOL_CALL/TOOL_RESULT by call_id
+- [x] Bidirectional click-to-highlight
+- [x] Filter bar by event type and content search
 
 ## Phase 3 — Context inspector
 - [ ] Syntax-highlighted JSON tree for CONTEXT_SNAPSHOT

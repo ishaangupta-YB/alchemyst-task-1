@@ -15,6 +15,7 @@ import {
  */
 export type TextBlock = {
   kind: 'text';
+  id: string;
   stream_id: string;
   text: string;
   status: 'streaming' | 'complete';
@@ -26,6 +27,7 @@ export type TextBlock = {
  */
 export type ToolCallBlock = {
   kind: 'tool_call';
+  id: string;
   stream_id: string;
   call_id: string;
   tool_name: string;
@@ -43,9 +45,14 @@ export type StreamState = {
 
 export type StreamMap = Record<string, StreamState>;
 
-function textBlock(streamId: string, text: string): TextBlock {
+export function textBlockId(streamId: string, seq: number): string {
+  return `${streamId}-text-${seq}`;
+}
+
+function textBlock(streamId: string, seq: number, text: string): TextBlock {
   return {
     kind: 'text',
+    id: textBlockId(streamId, seq),
     stream_id: streamId,
     text,
     status: 'streaming',
@@ -55,6 +62,7 @@ function textBlock(streamId: string, text: string): TextBlock {
 function toolCallBlock(msg: ToolCallMessage): ToolCallBlock {
   return {
     kind: 'tool_call',
+    id: msg.call_id,
     stream_id: msg.stream_id,
     call_id: msg.call_id,
     tool_name: msg.tool_name,
@@ -92,7 +100,10 @@ function appendToken(state: StreamMap, msg: TokenMessage): StreamMap {
       text: textBlock.text + msg.text,
     };
   } else {
-    nextBlocks = [...streamState.blocks, textBlock(msg.stream_id, msg.text)];
+    nextBlocks = [
+      ...streamState.blocks,
+      textBlock(msg.stream_id, msg.seq, msg.text),
+    ];
   }
 
   return {

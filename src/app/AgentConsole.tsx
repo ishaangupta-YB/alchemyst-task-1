@@ -2,24 +2,22 @@
 
 import { useRef, useState, useEffect } from 'react';
 import { useAgentController } from '@/hooks/useAgentController';
-import { MessageType } from '@/lib/protocol';
-import type { StreamBlock, StreamState, ToolCallBlock } from '@/lib/stream';
+import type { StreamBlock, StreamState, TextBlock, ToolCallBlock } from '@/lib/stream';
+import TraceTimeline from './TraceTimeline';
 
 export default function AgentConsole(): JSX.Element {
   const { snapshot, sendMessage, connect, disconnect } = useAgentController(
     'ws://localhost:4747/ws',
   );
   const [input, setInput] = useState('');
-  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
+  const [timelineOpen, setTimelineOpen] = useState(true);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     connect();
     return () => disconnect();
   }, [connect, disconnect]);
-
-  useEffect(() => {
-    scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [snapshot.streams, snapshot.lastProcessedSeq]);
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -30,83 +28,113 @@ export default function AgentConsole(): JSX.Element {
 
   const streamIds = Object.keys(snapshot.streams);
 
+  // Auto-scroll the chat to the bottom as new content streams in.
+  useEffect(() => {
+    chatScrollRef.current?.scrollTo({
+      top: chatScrollRef.current.scrollHeight,
+      behavior: 'smooth',
+    });
+  }, [snapshot.streams, snapshot.lastProcessedSeq]);
+
   return (
     <main
       style={{
         display: 'flex',
-        flexDirection: 'column',
+        flexDirection: 'row',
         height: '100vh',
-        maxWidth: '48rem',
-        margin: '0 auto',
-        padding: '1rem',
-        gap: '1rem',
+        overflow: 'hidden',
       }}
     >
-      <header
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '0.75rem',
-          border: '1px solid #e5e7eb',
-          borderRadius: '0.5rem',
-        }}
-      >
-        <h1 style={{ margin: 0, fontSize: '1.25rem' }}>Agent Console</h1>
-        <StatusBadge status={snapshot.status} />
-      </header>
-
       <section
         style={{
           flex: 1,
-          overflowY: 'auto',
-          border: '1px solid #e5e7eb',
-          borderRadius: '0.5rem',
-          padding: '1rem',
           display: 'flex',
           flexDirection: 'column',
+          minWidth: 0,
+          padding: '1rem',
           gap: '1rem',
         }}
       >
-        {streamIds.length === 0 && (
-          <p style={{ color: '#6b7280' }}>Send a message to start the stream.</p>
-        )}
-        {streamIds.map((streamId) => (
-          <StreamView key={streamId} streamId={streamId} state={snapshot.streams[streamId]} />
-        ))}
-        <div ref={scrollRef} />
-      </section>
-
-      <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '0.5rem' }}>
-        <input
-          type="text"
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          placeholder="Ask the agent..."
+        <header
           style={{
-            flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
             padding: '0.75rem',
-            border: '1px solid #d1d5db',
-            borderRadius: '0.375rem',
-            fontSize: '1rem',
-          }}
-        />
-        <button
-          type="submit"
-          disabled={snapshot.status !== 'open'}
-          style={{
-            padding: '0.75rem 1rem',
-            border: 'none',
-            borderRadius: '0.375rem',
-            background: snapshot.status === 'open' ? '#2563eb' : '#9ca3af',
-            color: '#fff',
-            cursor: snapshot.status === 'open' ? 'pointer' : 'not-allowed',
-            fontSize: '1rem',
+            border: '1px solid #e5e7eb',
+            borderRadius: '0.5rem',
           }}
         >
-          Send
-        </button>
-      </form>
+          <h1 style={{ margin: 0, fontSize: '1.25rem' }}>Agent Console</h1>
+          <StatusBadge status={snapshot.status} />
+        </header>
+
+        <div
+          ref={chatScrollRef}
+          style={{
+            flex: 1,
+            overflowY: 'auto',
+            border: '1px solid #e5e7eb',
+            borderRadius: '0.5rem',
+            padding: '1rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '1rem',
+          }}
+        >
+          {streamIds.length === 0 && (
+            <p style={{ color: '#6b7280' }}>Send a message to start the stream.</p>
+          )}
+          {streamIds.map((streamId) => (
+            <StreamView
+              key={streamId}
+              streamId={streamId}
+              state={snapshot.streams[streamId]}
+              selectedBlockId={selectedBlockId}
+              onSelectBlock={setSelectedBlockId}
+            />
+          ))}
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '0.5rem' }}>
+          <input
+            type="text"
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder="Ask the agent..."
+            style={{
+              flex: 1,
+              padding: '0.75rem',
+              border: '1px solid #d1d5db',
+              borderRadius: '0.375rem',
+              fontSize: '1rem',
+            }}
+          />
+          <button
+            type="submit"
+            disabled={snapshot.status !== 'open'}
+            style={{
+              padding: '0.75rem 1rem',
+              border: 'none',
+              borderRadius: '0.375rem',
+              background: snapshot.status === 'open' ? '#2563eb' : '#9ca3af',
+              color: '#fff',
+              cursor: snapshot.status === 'open' ? 'pointer' : 'not-allowed',
+              fontSize: '1rem',
+            }}
+          >
+            Send
+          </button>
+        </form>
+      </section>
+
+      <TraceTimeline
+        entries={snapshot.timelineEntries}
+        selectedBlockId={selectedBlockId}
+        onSelectBlockId={setSelectedBlockId}
+        isOpen={timelineOpen}
+        onToggleOpen={() => setTimelineOpen((prev) => !prev)}
+      />
     </main>
   );
 }
@@ -138,7 +166,17 @@ function StatusBadge({ status }: { status: string }): JSX.Element {
   );
 }
 
-function StreamView({ streamId, state }: { streamId: string; state: StreamState }): JSX.Element {
+function StreamView({
+  streamId,
+  state,
+  selectedBlockId,
+  onSelectBlock,
+}: {
+  streamId: string;
+  state: StreamState;
+  selectedBlockId: string | null;
+  onSelectBlock: (id: string) => void;
+}): JSX.Element {
   return (
     <article
       style={{
@@ -152,30 +190,54 @@ function StreamView({ streamId, state }: { streamId: string; state: StreamState 
       }}
     >
       <header style={{ fontSize: '0.75rem', color: '#6b7280' }}>{streamId}</header>
-      {state.blocks.map((block, index) => (
-        <BlockView key={`${block.kind}-${index}`} block={block} />
+      {state.blocks.map((block) => (
+        <BlockView
+          key={block.id}
+          block={block}
+          isSelected={block.id === selectedBlockId}
+          onSelect={() => onSelectBlock(block.id)}
+        />
       ))}
     </article>
   );
 }
 
-function BlockView({ block }: { block: StreamBlock }): JSX.Element {
+function BlockView({
+  block,
+  isSelected,
+  onSelect,
+}: {
+  block: StreamBlock;
+  isSelected: boolean;
+  onSelect: () => void;
+}): JSX.Element {
   if (block.kind === 'text') {
-    return <TextBlockView block={block} />;
+    return <TextBlockView block={block} isSelected={isSelected} onSelect={onSelect} />;
   }
-  return <ToolCallView block={block} />;
+  return <ToolCallView block={block} isSelected={isSelected} onSelect={onSelect} />;
 }
 
-function TextBlockView({ block }: { block: Extract<StreamBlock, { kind: 'text' }> }): JSX.Element {
+function TextBlockView({
+  block,
+  isSelected,
+  onSelect,
+}: {
+  block: TextBlock;
+  isSelected: boolean;
+  onSelect: () => void;
+}): JSX.Element {
   return (
     <div
+      data-block-id={block.id}
+      onClick={onSelect}
       style={{
         whiteSpace: 'pre-wrap',
         lineHeight: 1.6,
         padding: '0.5rem',
         borderRadius: '0.375rem',
         background: '#fff',
-        border: '1px solid #e5e7eb',
+        border: `2px solid ${isSelected ? '#3b82f6' : '#e5e7eb'}`,
+        cursor: 'pointer',
       }}
     >
       {block.text}
@@ -184,9 +246,19 @@ function TextBlockView({ block }: { block: Extract<StreamBlock, { kind: 'text' }
   );
 }
 
-function ToolCallView({ block }: { block: ToolCallBlock }): JSX.Element {
+function ToolCallView({
+  block,
+  isSelected,
+  onSelect,
+}: {
+  block: ToolCallBlock;
+  isSelected: boolean;
+  onSelect: () => void;
+}): JSX.Element {
   return (
     <div
+      data-block-id={block.id}
+      onClick={onSelect}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -194,7 +266,8 @@ function ToolCallView({ block }: { block: ToolCallBlock }): JSX.Element {
         padding: '0.75rem',
         borderRadius: '0.375rem',
         background: '#eff6ff',
-        border: '1px solid #bfdbfe',
+        border: `2px solid ${isSelected ? '#3b82f6' : '#bfdbfe'}`,
+        cursor: 'pointer',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>

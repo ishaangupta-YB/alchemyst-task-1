@@ -8,6 +8,7 @@ import {
   type ServerMessage,
 } from './protocol';
 import { applyServerMessage, type StreamMap } from './stream';
+import { appendTimelineEntry, type TimelineEntry, type TraceEvent } from './timeline';
 
 /**
  * The WebSocket connection state from the UI's point of view. This is a
@@ -26,6 +27,8 @@ export type ControllerSnapshot = {
   error?: string;
   streams: StreamMap;
   lastProcessedSeq: number;
+  traceEvents: TraceEvent[];
+  timelineEntries: TimelineEntry[];
 };
 
 export type SocketFactory = (url: string) => WebSocket;
@@ -61,6 +64,9 @@ export class AgentController {
   private buffer: ReorderBuffer = new ReorderBuffer();
   private streams: StreamMap = {};
   private lastProcessedSeq = 0;
+  private traceEvents: TraceEvent[] = [];
+  private timelineEntries: TimelineEntry[] = [];
+  private nextTraceId = 1;
 
   private pingTimer: ReturnType<typeof setTimeout> | null = null;
   private toolAckTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
@@ -78,6 +84,8 @@ export class AgentController {
       error: this.error,
       streams: this.streams,
       lastProcessedSeq: this.lastProcessedSeq,
+      traceEvents: this.traceEvents,
+      timelineEntries: this.timelineEntries,
     });
   }
 
@@ -119,6 +127,8 @@ export class AgentController {
       error: this.error,
       streams: this.streams,
       lastProcessedSeq: this.lastProcessedSeq,
+      traceEvents: this.traceEvents,
+      timelineEntries: this.timelineEntries,
     };
   }
 
@@ -136,7 +146,32 @@ export class AgentController {
   private send(message: ClientMessage): void {
     if (this.socket?.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify(message));
+      this.recordClientEvent(message);
     }
+  }
+
+  private recordServerEvent(message: ServerMessage): void {
+    const event: TraceEvent = {
+      direction: 'server',
+      id: `srv-${this.nextTraceId++}`,
+      seq: message.seq,
+      payload: message,
+      timestamp: Date.now(),
+    };
+    this.traceEvents = [...this.traceEvents, event];
+    this.timelineEntries = appendTimelineEntry(this.timelineEntries, event);
+  }
+
+  private recordClientEvent(message: ClientMessage): void {
+    const event: TraceEvent = {
+      direction: 'client',
+      id: `cli-${this.nextTraceId++}`,
+      payload: message,
+      timestamp: Date.now(),
+    };
+    this.traceEvents = [...this.traceEvents, event];
+    this.timelineEntries = appendTimelineEntry(this.timelineEntries, event);
+    this.emitSnapshot();
   }
 
   private clearTimers(): void {
@@ -162,19 +197,24 @@ export class AgentController {
       return;
     }
 
+    this.recordServerEvent(parsed);
+
     if (isPingMessage(parsed)) {
       this.handlePing(parsed);
+      this.emitSnapshot();
       return;
     }
 
     const result = this.buffer.push(parsed);
     if (result.duplicate) {
+      this.emitSnapshot();
       return;
     }
 
     for (const message of result.delivered) {
       this.processDeliveredMessage(message);
     }
+    this.emitSnapshot();
   }
 
   private handlePing(message: ServerMessage & { challenge: string }): void {
@@ -198,7 +238,6 @@ export class AgentController {
     }
 
     this.streams = applyServerMessage(this.streams, message);
-    this.emitSnapshot();
   }
 
   private scheduleToolAck(callId: string): void {

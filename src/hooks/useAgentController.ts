@@ -14,6 +14,8 @@ export function useAgentController(url: string): {
     status: 'idle',
     streams: {},
     lastProcessedSeq: 0,
+    traceEvents: [],
+    timelineEntries: [],
   });
 
   useEffect(() => {
