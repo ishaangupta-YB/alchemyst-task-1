@@ -40,11 +40,6 @@ export default function AgentConsole(): JSX.Element {
             ? ''
             : 'Agent backend is not reachable. Start it with `npm run start:backend` (or make sure ws://localhost:4747/ws is available).',
         );
-
-        if (reachable && healthIntervalRef.current) {
-          clearInterval(healthIntervalRef.current);
-          healthIntervalRef.current = null;
-        }
       } catch (err) {
         if (cancelled) return;
         setBackendReachable(false);
