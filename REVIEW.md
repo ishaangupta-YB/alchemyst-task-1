@@ -24,10 +24,10 @@ Severity legend:
 | MED | Fixed | `src/lib/controller.ts:324-364` | Duplicate/out-of-order server messages are recorded in the trace timeline *before* the reorder buffer decides whether they are deliverable. This causes duplicate `PING`, `CONTEXT_SNAPSHOT`, etc. rows in the timeline during chaos mode. | Record the event only after the buffer confirms it is not a stale/duplicate. In-order messages are recorded immediately so their client response (e.g. PONG) appears after them in the trace; duplicates are ignored and out-of-order messages are only recorded once the contiguous gap closes. |
 | MED | Open – left for human triage | `src/lib/context.ts:58-74`, `src/lib/context.ts:84-131` | The diff engine eagerly builds the full recursive child array for every object node, even for collapsed subtrees. For the 500KB chaos-mode `CONTEXT_SNAPSHOT`, this creates and discards millions of diff nodes on every snapshot. | Build children lazily in the UI layer (e.g., a `getChildren(node)` helper) instead of pre-computing them in `diffJson`/`buildValueNode`. |
 | MED | Fixed | `src/lib/controller.ts:225-238` | `close()` sets `closingIntentionally = true` but only calls `socket?.close()`. If no socket exists, the state machine never transitions to `closed` and the UI stays in its previous state. | Transition the connection state to `CLOSED` directly in `close()` when there is no active socket. |
-| MED | Open – left for human triage | `src/app/AgentConsole.tsx:33-38` | The chat auto-scrolls on every snapshot change with `behavior: 'smooth'`. During chaos-mode bursts this fights user scrolling and can cause perceived jank/layout shift, especially when a `TOOL_CALL` card appears. | Only auto-scroll if the user is already near the bottom; otherwise leave scroll position untouched. |
+| MED | Fixed | `src/app/AgentConsole.tsx:35-59` | The chat auto-scrolls on every snapshot change with `behavior: 'smooth'`. During chaos-mode bursts this fights user scrolling and can cause perceived jank/layout shift, especially when a `TOOL_CALL` card appears. | Track whether the user has scrolled up (more than 48px from the bottom). Only auto-scroll when they are near the bottom; reset the flag on send so a new user message still scrolls into view. |
 | LOW | Open – left for human triage | `src/lib/connection.ts:182-195` | `eventForServerMessage` returns placeholder `streamId`, `callId` strings which are never used by the controller. It is dead code and misleading. | Remove it or make it return a generic event without unused fake IDs. |
 | LOW | Open – left for human triage | `src/app/ContextPanel.tsx:25-45` | Selecting a newly-arrived `context_id` resets the selection but leaves `selectedIndex` at its previous value, which may be out of range for the new context. The existing clamp effect runs later, but the initial render can show an invalid scrubber state. | Reset `selectedIndex` to the latest snapshot whenever `selectedId` changes. |
-| LOW | Open – left for human triage | `src/app/AgentConsole.tsx:145-172` | `StatusBadge` accepts `status: string` and has an implicit fallback colour for unknown strings. This weakens the `ControllerStatus` contract. | Use `ControllerStatus` as the prop type and exhaustively handle all cases. |
+| LOW | Fixed | `src/app/AgentConsole.tsx:166-195` | `StatusBadge` accepts `status: string` and has an implicit fallback colour for unknown strings. This weakens the `ControllerStatus` contract. | Import `ControllerStatus` and provide an exhaustive `Record<ControllerStatus, string>` colour map so TypeScript checks every status at compile time and there is no hidden default. |
 
 ## Issues fixed in this iteration
 
@@ -104,6 +104,19 @@ Severity legend:
   interleaved `PING`: replayed `TOKEN` and `PING` events are deduplicated and
   the replayed heartbeat does not produce a second `PONG`.
 
+### Iteration 9
+
+- Hardened the `StatusBadge` component in `src/app/AgentConsole.tsx` so its
+  `status` prop is typed as `ControllerStatus` and a `Record<ControllerStatus,
+  string>` colour map exhaustively covers every status at compile time,
+  removing the implicit grey fallback for unknown strings.
+- Updated the chat auto-scroll behaviour in `src/app/AgentConsole.tsx` to track
+  whether the user has scrolled away from the bottom and to skip `scrollTo`
+  when they are not near the bottom. This prevents the chat from fighting user
+  scrolling and reduces layout-shift/jank when a `TOOL_CALL` card interrupts a
+  token stream. Sending a new message resets the flag so the conversation still
+  scrolls into view.
+
 ## Test gaps observed
 
 None remaining.
@@ -115,6 +128,12 @@ None remaining.
 - `npm test`: 7 suites passed, **117 tests** passing.
 
 No new BLOCKER/HIGH issues were introduced; the remaining documented MED/LOW items are still left for human triage.
+
+## Iteration 9 — Verification
+
+- `npm install`: up to date, 366 packages audited.
+- `npm run build`: succeeded (Next.js 14.2.35, compiled successfully, static pages prerendered).
+- `npm test`: 7 suites passed, **117 tests** passing.
 
 ## Completion status
 

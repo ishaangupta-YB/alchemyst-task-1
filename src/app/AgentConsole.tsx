@@ -2,6 +2,7 @@
 
 import { useRef, useState, useEffect } from 'react';
 import { useAgentController } from '@/hooks/useAgentController';
+import type { ControllerStatus } from '@/lib/controller';
 import type { StreamBlock, StreamState, TextBlock, ToolCallBlock } from '@/lib/stream';
 import ContextPanel from './ContextPanel';
 import TraceTimeline from './TraceTimeline';
@@ -14,6 +15,7 @@ export default function AgentConsole(): JSX.Element {
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [timelineOpen, setTimelineOpen] = useState(true);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const isUserScrolledUpRef = useRef(false);
 
   useEffect(() => {
     connect();
@@ -23,18 +25,37 @@ export default function AgentConsole(): JSX.Element {
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (!input.trim()) return;
+    isUserScrolledUpRef.current = false;
     sendMessage(input);
     setInput('');
   };
 
   const streamIds = Object.keys(snapshot.streams);
 
-  // Auto-scroll the chat to the bottom as new content streams in.
   useEffect(() => {
-    chatScrollRef.current?.scrollTo({
-      top: chatScrollRef.current.scrollHeight,
-      behavior: 'smooth',
-    });
+    const el = chatScrollRef.current;
+    if (!el) return;
+
+    const onScroll = (): void => {
+      const threshold = 48;
+      isUserScrolledUpRef.current =
+        el.scrollHeight - el.clientHeight - el.scrollTop > threshold;
+    };
+
+    el.addEventListener('scroll', onScroll);
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Auto-scroll the chat to the bottom only when the user is already near the
+  // bottom. This avoids fighting user scrolling and prevents unexpected layout
+  // shifts when a TOOL_CALL card interrupts the token stream.
+  useEffect(() => {
+    if (!isUserScrolledUpRef.current) {
+      chatScrollRef.current?.scrollTo({
+        top: chatScrollRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
   }, [snapshot.streams, snapshot.lastProcessedSeq]);
 
   return (
@@ -142,17 +163,18 @@ export default function AgentConsole(): JSX.Element {
   );
 }
 
-function StatusBadge({ status }: { status: string }): JSX.Element {
-  const color =
-    status === 'open'
-      ? '#16a34a'
-      : status === 'connecting' || status === 'resuming'
-        ? '#ca8a04'
-        : status === 'reconnecting'
-          ? '#9333ea'
-          : status === 'error'
-            ? '#dc2626'
-            : '#6b7280';
+const STATUS_COLOR: Record<ControllerStatus, string> = {
+  idle: '#6b7280',
+  connecting: '#ca8a04',
+  open: '#16a34a',
+  reconnecting: '#9333ea',
+  resuming: '#ca8a04',
+  closed: '#6b7280',
+  error: '#dc2626',
+};
+
+function StatusBadge({ status }: { status: ControllerStatus }): JSX.Element {
+  const color = STATUS_COLOR[status];
 
   return (
     <span
