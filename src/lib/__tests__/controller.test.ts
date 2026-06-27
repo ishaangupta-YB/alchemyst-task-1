@@ -317,6 +317,34 @@ describe('AgentController', () => {
     });
   });
 
+  it('reports a protocol violation for a malformed server message', () => {
+    const violations: string[] = [];
+    const sockets: MockWebSocket[] = [];
+    const controller = new AgentController({
+      url: 'ws://localhost:4747/ws',
+      createSocket: (url: string) => {
+        const socket = new MockWebSocket(url);
+        sockets.push(socket);
+        return socket as unknown as WebSocket;
+      },
+      onProtocolViolation: (message) => violations.push(message),
+    });
+    controller.connect();
+
+    const socket = sockets[0];
+    openSocket(socket);
+
+    socket.dispatchEvent(
+      serverMessage({
+        type: MessageType.TOKEN,
+        seq: 1,
+        // Missing stream_id and text on purpose.
+      } as unknown as ServerMessage),
+    );
+
+    expect(violations).toContain('Invalid server message shape');
+  });
+
   describe('reconnection', () => {
     it('enters reconnecting after an unexpected close and reopens', () => {
       const { socket, sockets, snapshots } = createController();

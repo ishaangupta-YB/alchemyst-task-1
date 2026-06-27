@@ -114,16 +114,72 @@ export type ServerMessage =
   | StreamEndMessage
   | ErrorMessage;
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function hasStringField(msg: Record<string, unknown>, key: string): boolean {
+  return typeof msg[key] === 'string';
+}
+
+/**
+ * Validate that a value is a correctly-shaped server message.
+ *
+ * Every message type has required fields; chaos mode can corrupt heartbeats
+ * but should not produce other malformed messages. Defensive validation here
+ * prevents those messages from reaching the renderer or corrupting state.
+ */
 export function isServerMessage(value: unknown): value is ServerMessage {
-  if (typeof value !== 'object' || value === null) {
+  if (!isPlainObject(value)) {
     return false;
   }
-  const msg = value as Record<string, unknown>;
-  return (
-    typeof msg.type === 'string' &&
-    typeof msg.seq === 'number' &&
-    Number.isInteger(msg.seq)
-  );
+
+  if (
+    !hasStringField(value, 'type') ||
+    typeof value.seq !== 'number' ||
+    !Number.isInteger(value.seq) ||
+    value.seq < 1
+  ) {
+    return false;
+  }
+
+  switch (value.type) {
+    case MessageType.TOKEN:
+      return hasStringField(value, 'stream_id') && hasStringField(value, 'text');
+
+    case MessageType.TOOL_CALL:
+      return (
+        hasStringField(value, 'stream_id') &&
+        hasStringField(value, 'call_id') &&
+        hasStringField(value, 'tool_name') &&
+        isPlainObject(value.args)
+      );
+
+    case MessageType.TOOL_RESULT:
+      return (
+        hasStringField(value, 'stream_id') &&
+        hasStringField(value, 'call_id') &&
+        isPlainObject(value.result)
+      );
+
+    case MessageType.CONTEXT_SNAPSHOT:
+      return (
+        hasStringField(value, 'context_id') && isPlainObject(value.data)
+      );
+
+    case MessageType.PING:
+      return hasStringField(value, 'challenge');
+
+    case MessageType.STREAM_END:
+      return hasStringField(value, 'stream_id');
+
+    case MessageType.ERROR:
+      return hasStringField(value, 'code') && hasStringField(value, 'message');
+
+    default:
+      // Unknown server message type.
+      return false;
+  }
 }
 
 export function isPingMessage(msg: ServerMessage): msg is PingMessage {
