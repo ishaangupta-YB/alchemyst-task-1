@@ -62,10 +62,10 @@ stateDiagram-v2
 
    If you are already in the console project directory, you can also run:
 
-   ```bash
-   npm run start:backend            # normal mode
-   npm run start:backend -- --mode chaos  # chaos mode
-   ```
+```bash
+npm run start:backend            # normal mode (auto-builds the backend if needed)
+npm run start:backend -- --mode chaos  # chaos mode
+```
 
 2. In another terminal, install and run the console:
 
@@ -79,7 +79,7 @@ npm run start
    single command (useful for an SSH tunnel or a quick local demo), run:
 
 ```bash
-npm run start:all
+npm run start:all   # builds the backend/UI, starts both services, stops both on Ctrl+C
 ```
 
 3. Open `http://localhost:3000` in your browser. The console first checks `/api/health`, then auto-connects to `/ws` only when the agent backend is reachable. The custom server proxies `/ws` to `ws://localhost:4747/ws`, so only port `3000` needs to be reachable.
