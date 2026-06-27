@@ -1,6 +1,8 @@
 # Agent Console
 
-A strict-TypeScript Next.js 14 (App Router) front-end for the mock agent server. It connects to `ws://localhost:4747/ws`, renders streaming token responses with mid-stream tool-call interruptions, keeps a live protocol trace timeline, inspects `CONTEXT_SNAPSHOT` diffs, and reconnects with seq-based state recovery when the server drops or reorders messages.
+A strict-TypeScript Next.js 14 (App Router) front-end for the mock agent server. It renders streaming token responses with mid-stream tool-call interruptions, keeps a live protocol trace timeline, inspects `CONTEXT_SNAPSHOT` diffs, and reconnects with seq-based state recovery when the server drops or reorders messages.
+
+The included custom server (`server.js`) proxies browser WebSocket connections on `/ws` to `ws://localhost:4747/ws`, so the UI works through a single SSH tunnel on port `3000` without direct access to the agent server's port.
 
 The rendering layer is plain React components driven by immutable snapshots from a single `AgentController`. All WebSocket protocol work—ordering, deduplication, heartbeats, reconnection backoff, and `RESUME`—is isolated in pure, unit-tested modules under `src/lib/`.
 
@@ -56,7 +58,20 @@ npm run build
 npm run start
 ```
 
-3. Open `http://localhost:3000` in your browser. The console auto-connects to `ws://localhost:4747/ws` and the send button becomes active once the socket is open.
+3. Open `http://localhost:3000` in your browser. The console auto-connects to `/ws`, which the custom server proxies to `ws://localhost:4747/ws`, so only port `3000` needs to be reachable.
+
+   To override the backend URL (for example when the agent server runs elsewhere), set `AGENT_WS_URL` before starting:
+
+   ```bash
+   AGENT_WS_URL=ws://localhost:4747/ws npm run start
+   ```
+
+   To make the browser connect to a different WebSocket URL directly instead of using the proxy, set `NEXT_PUBLIC_AGENT_WS_URL` before building:
+
+   ```bash
+   NEXT_PUBLIC_AGENT_WS_URL=ws://localhost:4747/ws npm run build
+   NEXT_PUBLIC_AGENT_WS_URL=ws://localhost:4747/ws npm run start
+   ```
 
 4. Verify protocol compliance with the server log:
 

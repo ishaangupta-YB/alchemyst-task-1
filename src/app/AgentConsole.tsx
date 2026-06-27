@@ -7,10 +7,10 @@ import type { StreamBlock, StreamState, TextBlock, ToolCallBlock } from '@/lib/s
 import ContextPanel from './ContextPanel';
 import TraceTimeline from './TraceTimeline';
 
+const WS_URL = process.env.NEXT_PUBLIC_AGENT_WS_URL ?? '/ws';
+
 export default function AgentConsole(): JSX.Element {
-  const { snapshot, sendMessage, connect, disconnect } = useAgentController(
-    'ws://localhost:4747/ws',
-  );
+  const { snapshot, sendMessage, connect, disconnect } = useAgentController(WS_URL);
   const [input, setInput] = useState('');
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [timelineOpen, setTimelineOpen] = useState(true);
