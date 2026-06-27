@@ -461,6 +461,29 @@ describe('AgentController', () => {
       expect(sockets.length).toBe(1);
     });
 
+    it('does not reconnect when 1011 close fires before the error event', () => {
+      const { socket, sockets, snapshots } = createController();
+      openSocket(socket);
+      expect(snapshots.at(-1)?.status).toBe('open');
+
+      // Some WebSocket implementations emit close before error. The controller
+      // must still treat 1011 as fatal and must not let a late error event
+      // start a reconnect loop.
+      socket.dispatchEvent(
+        new CloseEvent('close', {
+          code: 1011,
+          reason: 'agent backend unreachable',
+        }),
+      );
+      socket.dispatchEvent(new Event('error'));
+
+      expect(snapshots.at(-1)?.status).toBe('error');
+
+      jest.advanceTimersByTime(120000);
+      expect(snapshots.at(-1)?.status).toBe('error');
+      expect(sockets.length).toBe(1);
+    });
+
     it('transitions to closed when close() is called while reconnecting', () => {
       const { controller, socket, snapshots } = createController();
       openSocket(socket);

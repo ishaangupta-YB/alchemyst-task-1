@@ -7,12 +7,23 @@
  */
 const { createServer } = require('http');
 const { parse } = require('url');
+const { readFileSync } = require('fs');
+const { join } = require('path');
 const next = require('next');
 const WebSocket = require('ws');
 
 const dev = process.env.NODE_ENV !== 'production';
 const port = parseInt(process.env.PORT || '3000', 10);
 const agentUrl = process.env.AGENT_WS_URL || 'ws://localhost:4747/ws';
+
+/** Best-effort Next.js build id for diagnosing stale production bundles. */
+function getBuildId() {
+  try {
+    return readFileSync(join(process.cwd(), '.next', 'BUILD_ID'), 'utf8').trim();
+  } catch {
+    return null;
+  }
+}
 
 const app = next({ dev });
 const handle = app.getRequestHandler();
@@ -46,6 +57,7 @@ function pingBackend(url) {
 
 app.prepare().then(async () => {
   const backendReachable = await pingBackend(agentUrl);
+  const buildId = getBuildId();
 
   const server = createServer((req, res) => {
     const parsedUrl = parse(req.url, true);
@@ -58,6 +70,7 @@ app.prepare().then(async () => {
           agentBackendReachable: backendReachable,
           agentUrl,
           websocketPath: '/ws',
+          buildId,
         }),
       );
       return;

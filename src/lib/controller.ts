@@ -208,11 +208,19 @@ export class AgentController {
     });
 
     socket.addEventListener('error', () => {
+      // The close event always follows error and already decides whether to
+      // reconnect, so do not schedule another attempt here. Also avoid
+      // transitioning out of a terminal state if close fired first.
+      if (
+        this.connectionState === ConnectionState.CLOSED ||
+        this.connectionState === ConnectionState.ERROR
+      ) {
+        return;
+      }
       this.transition({
         type: ConnectionEventType.SOCKET_ERROR,
         message: 'WebSocket error',
       });
-      this.scheduleReconnect();
     });
 
     socket.addEventListener('message', (event) => {
