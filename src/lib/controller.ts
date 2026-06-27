@@ -224,7 +224,16 @@ export class AgentController {
 
   close(): void {
     this.closingIntentionally = true;
-    this.socket?.close();
+    this.cancelReconnect();
+    if (this.socket) {
+      this.socket.close();
+    } else {
+      // No active socket (e.g. we are waiting in RECONNECTING). Transition
+      // directly to CLOSED so the UI does not get stuck.
+      this.clearTimers();
+      this.transition({ type: ConnectionEventType.CLOSE_REQUESTED });
+      this.closingIntentionally = false;
+    }
   }
 
   private sendResume(): void {

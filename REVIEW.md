@@ -23,7 +23,7 @@ Severity legend:
 | HIGH | Fixed | `src/lib/protocol.ts:117-127` | `isServerMessage` only checks `type` and integer `seq`. It does not validate the required fields for each message type (e.g., `TOKEN.text`, `TOOL_CALL.call_id`, `PING.challenge`). The rest of the code relies on those fields existing, so a malformed non-heartbeat message can corrupt stream/context state. | Add a per-message-type validator (switch on `type`) that checks all required fields and their primitive types. |
 | MED | Open | `src/lib/controller.ts:298` | Duplicate/out-of-order server messages are recorded in the trace timeline *before* the reorder buffer decides whether they are deliverable. This causes duplicate `PING`, `CONTEXT_SNAPSHOT`, etc. rows in the timeline during chaos mode. | Record the event only after the buffer confirms it is not a stale/duplicate, or record it in a separate "raw" log but do not promote duplicates to visible timeline entries. |
 | MED | Open | `src/lib/context.ts:58-74`, `src/lib/context.ts:84-131` | The diff engine eagerly builds the full recursive child array for every object node, even for collapsed subtrees. For the 500KB chaos-mode `CONTEXT_SNAPSHOT`, this creates and discards millions of diff nodes on every snapshot. | Build children lazily in the UI layer (e.g., a `getChildren(node)` helper) instead of pre-computing them in `diffJson`/`buildValueNode`. |
-| MED | Open | `src/lib/controller.ts:213-216` | `close()` sets `closingIntentionally = true` but only calls `socket?.close()`. If no socket exists, the state machine never transitions to `closed` and the UI stays in its previous state. | Transition the connection state to `CLOSED` directly in `close()` when there is no active socket. |
+| MED | Fixed | `src/lib/controller.ts:225-238` | `close()` sets `closingIntentionally = true` but only calls `socket?.close()`. If no socket exists, the state machine never transitions to `closed` and the UI stays in its previous state. | Transition the connection state to `CLOSED` directly in `close()` when there is no active socket. |
 | MED | Open | `src/app/AgentConsole.tsx:33-38` | The chat auto-scrolls on every snapshot change with `behavior: 'smooth'`. During chaos-mode bursts this fights user scrolling and can cause perceived jank/layout shift, especially when a `TOOL_CALL` card appears. | Only auto-scroll if the user is already near the bottom; otherwise leave scroll position untouched. |
 | LOW | Open | `src/lib/connection.ts:182-195` | `eventForServerMessage` returns placeholder `streamId`, `callId` strings which are never used by the controller. It is dead code and misleading. | Remove it or make it return a generic event without unused fake IDs. |
 | LOW | Open | `src/app/ContextPanel.tsx:25-45` | Selecting a newly-arrived `context_id` resets the selection but leaves `selectedIndex` at its previous value, which may be out of range for the new context. The existing clamp effect runs later, but the initial render can show an invalid scrubber state. | Reset `selectedIndex` to the latest snapshot whenever `selectedId` changes. |
@@ -65,6 +65,19 @@ Severity legend:
   longer stale.
 - Added regression tests in `src/lib/__tests__/controller.test.ts` and
   `src/lib/__tests__/connection.test.ts` for the above.
+
+### Iteration 4
+
+- Fixed `AgentController.close()` so it transitions the state machine to
+  `CLOSED` and cancels the reconnect timer when no socket exists. Previously,
+  calling `close()` while in `RECONNECTING` left the UI waiting for the timer
+  and opened a new connection instead of stopping.
+- Added a regression test in `src/lib/__tests__/controller.test.ts` verifying
+  that `close()` during `RECONNECTING` transitions to `closed` and does not
+  reconnect.
+- Corrected the Mermaid state-machine diagram in `README.md`: the transition
+  out of `resuming` now labels the real `RESUME_SENT` event instead of the
+  removed `RESUME_ACK`.
 
 ## Test gaps observed
 

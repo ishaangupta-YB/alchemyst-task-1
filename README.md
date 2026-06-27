@@ -24,7 +24,7 @@ stateDiagram-v2
     tool_call_pending --> reconnecting : SOCKET_CLOSE / SOCKET_ERROR
     resuming --> reconnecting : SOCKET_CLOSE / SOCKET_ERROR
     reconnecting --> resuming : SOCKET_OPEN
-    resuming --> connected : RESUME_ACK
+    resuming --> connected : RESUME_SENT
     connected --> closed : CLOSE_REQUESTED
     reconnecting --> closed : CLOSE_REQUESTED
     closed --> [*]

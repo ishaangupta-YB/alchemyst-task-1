@@ -371,6 +371,20 @@ describe('AgentController', () => {
       expect(snapshots.at(-1)?.status).toBe('closed');
     });
 
+    it('transitions to closed when close() is called while reconnecting', () => {
+      const { controller, socket, snapshots } = createController();
+      openSocket(socket);
+      socket.dispatchEvent(new CloseEvent('close'));
+      expect(snapshots.at(-1)?.status).toBe('reconnecting');
+
+      controller.close();
+      expect(snapshots.at(-1)?.status).toBe('closed');
+
+      // The reconnect timer must be cancelled so we do not open a new socket.
+      jest.advanceTimersByTime(120000);
+      expect(snapshots.at(-1)?.status).toBe('closed');
+    });
+
     it('sends RESUME as the first message after reconnect', () => {
       const { controller, socket, sockets, snapshots } = createController();
       openSocket(socket);

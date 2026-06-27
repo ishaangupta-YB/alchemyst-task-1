@@ -51,7 +51,7 @@
 - [ ] Per-message-type protocol validation
 - [ ] Stop recording duplicate/out-of-order server events in the visible timeline
 - [ ] Lazy context diff children for large payloads
-- [ ] Close state transition when no socket exists
+- [x] Close state transition when no socket exists
 - [ ] Auto-scroll only when user is near bottom
 - [ ] Remove dead `eventForServerMessage` placeholder helpers
 - [ ] Fix `ContextPanel` scrubber index reset
