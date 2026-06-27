@@ -1,0 +1,10 @@
+Act as a strict senior reviewer of the Agent Console in this repo. Do NOT trust the existing code; verify it against ASSIGNMENT.md (repo root) and agent-server/README.md.
+
+Step 1: Read ASSIGNMENT.md, agent-server/README.md, plan.md, and ALL source files. Run `npm install`, `npm run build`, and `npm test` and record the actual results.
+
+Step 2: Write/maintain REVIEW.md at the repo root. List every issue you find as a row with: severity (BLOCKER/HIGH/MED/LOW), file:line, the protocol or requirement it violates, and the concrete fix. Focus on: seq ordering/dedup correctness, RESUME-before-processing-buffered-events ordering on reconnect, TOOL_ACK timing (5s server timeout) and the ack/result race, PING/PONG within 3s and corrupt-PING handling, exponential backoff (500ms..10s cap), no layout shift/reflow when a TOOL_CALL interrupts a token stream, CONTEXT_SNAPSHOT diffing and large-payload performance, TypeScript strict / no `any` / no @ts-ignore, App-Router-only, and "no AI chat/streaming libraries".
+
+Step 3: FIX every BLOCKER and HIGH issue. After each fix keep `npm run build` and `npm test` green and commit it. Do NOT weaken or delete tests to make them pass; if a test is wrong, explain why in REVIEW.md before changing it. Add regression tests for protocol bugs you fix.
+
+Step 4: When REVIEW.md is complete and all BLOCKER/HIGH issues are fixed with build + tests green, set should_fully_stop to true. Leave MED/LOW issues documented in REVIEW.md for the human to decide.
+
