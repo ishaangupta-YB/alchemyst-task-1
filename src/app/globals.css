@@ -1,0 +1,20 @@
+:root {
+  --background: #0b0c10;
+  --foreground: #c5c6c7;
+  --accent: #66fcf1;
+  --muted: #45a29e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica,
+    Arial, sans-serif;
+}

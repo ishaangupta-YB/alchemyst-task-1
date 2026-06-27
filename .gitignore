@@ -1,0 +1,20 @@
+# dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+
+# build output
+build/
+dist/
+
+# test coverage
+coverage/
+
+# environment variables
+.env*.local
+
+# misc
+.DS_Store
+*.log
