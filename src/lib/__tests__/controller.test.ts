@@ -189,4 +189,25 @@ describe('AgentController', () => {
     expect(latest?.traceEvents[0]?.direction).toBe('server');
     expect(latest?.traceEvents[1]).toMatchObject({ direction: 'client', payload: { type: MessageType.PONG, echo: 'abc' } });
   });
+
+  it('stores CONTEXT_SNAPSHOT messages in context history', () => {
+    const { socket, snapshots } = createController();
+    openSocket(socket);
+
+    socket.dispatchEvent(
+      serverMessage({
+        type: MessageType.CONTEXT_SNAPSHOT,
+        seq: 1,
+        context_id: 'ctx_01',
+        data: { report: 'Q3', sections: ['revenue'] },
+      }),
+    );
+
+    const latest = snapshots.at(-1);
+    expect(latest?.contextHistory.contexts.ctx_01).toHaveLength(1);
+    expect(latest?.contextHistory.contexts.ctx_01?.[0]?.data).toEqual({
+      report: 'Q3',
+      sections: ['revenue'],
+    });
+  });
 });

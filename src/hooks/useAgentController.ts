@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AgentController, type ControllerSnapshot } from '@/lib/controller';
+import { emptyContextHistory } from '@/lib/context';
 
 export function useAgentController(url: string): {
   snapshot: ControllerSnapshot;
@@ -14,6 +15,7 @@ export function useAgentController(url: string): {
     status: 'idle',
     streams: {},
     lastProcessedSeq: 0,
+    contextHistory: emptyContextHistory(),
     traceEvents: [],
     timelineEntries: [],
   });

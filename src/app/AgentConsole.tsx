@@ -3,6 +3,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { useAgentController } from '@/hooks/useAgentController';
 import type { StreamBlock, StreamState, TextBlock, ToolCallBlock } from '@/lib/stream';
+import ContextPanel from './ContextPanel';
 import TraceTimeline from './TraceTimeline';
 
 export default function AgentConsole(): JSX.Element {
@@ -45,6 +46,8 @@ export default function AgentConsole(): JSX.Element {
         overflow: 'hidden',
       }}
     >
+      <ContextPanel history={snapshot.contextHistory} />
+
       <section
         style={{
           flex: 1,

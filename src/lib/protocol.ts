@@ -133,3 +133,9 @@ export function isPingMessage(msg: ServerMessage): msg is PingMessage {
 export function isToolCallMessage(msg: ServerMessage): msg is ToolCallMessage {
   return msg.type === MessageType.TOOL_CALL;
 }
+
+export function isContextSnapshotMessage(
+  msg: ServerMessage,
+): msg is ContextSnapshotMessage {
+  return msg.type === MessageType.CONTEXT_SNAPSHOT;
+}

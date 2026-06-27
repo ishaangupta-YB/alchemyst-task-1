@@ -3,6 +3,11 @@
 ## Seq ordering / dedup
 I chose a `Map<number, ServerMessage>` keyed by `seq`, plus a single `nextSeq` cursor. Messages that match the cursor are emitted immediately; others are buffered. This gives O(1) insertion and contiguous O(k) delivery when a run completes. A Map handles duplicate detection naturally (`has`).
 
+## Context inspection and diffing
+`CONTEXT_SNAPSHOT` messages are stored per `context_id` in an ordered list. The diff engine recursively walks object keys and reports `added`, `removed`, `modified`, or `unchanged` for each node. Arrays are treated as opaque scalar values: if they differ, the whole array is marked modified rather than trying to align indices, which avoids expensive and often misleading array diffing.
+
+To keep large (500KB+) payloads interactive, the diff tree renders collapsed by default. Only the top-level keys are visible initially; the user expands nodes on demand. This caps first-render DOM cost regardless of payload size and avoids the need for a heavyweight virtualization library in this phase.
+
 ## Layout-shift prevention
 The stream is modelled as an alternating sequence of `text` and `tool_call` blocks. When a `TOOL_CALL` arrives, the current streaming text block is marked `complete` (frozen in place) and a tool card is appended below it. When `TOOL_RESULT` arrives, tokens resume in a brand-new `text` block. Because existing blocks are never mutated after completion, the DOM never re-measures or rewrites already-rendered text, eliminating flicker, reflow, and duplication.
 

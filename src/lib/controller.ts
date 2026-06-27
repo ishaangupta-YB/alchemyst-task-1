@@ -1,9 +1,15 @@
 import { ReorderBuffer } from './buffer';
 import {
+  applyContextSnapshot,
+  emptyContextHistory,
+  type ContextHistory,
+} from './context';
+import {
   MessageType,
   isServerMessage,
   isPingMessage,
   isToolCallMessage,
+  isContextSnapshotMessage,
   type ClientMessage,
   type ServerMessage,
 } from './protocol';
@@ -27,6 +33,7 @@ export type ControllerSnapshot = {
   error?: string;
   streams: StreamMap;
   lastProcessedSeq: number;
+  contextHistory: ContextHistory;
   traceEvents: TraceEvent[];
   timelineEntries: TimelineEntry[];
 };
@@ -67,6 +74,7 @@ export class AgentController {
   private traceEvents: TraceEvent[] = [];
   private timelineEntries: TimelineEntry[] = [];
   private nextTraceId = 1;
+  private contextHistory: ContextHistory = emptyContextHistory();
 
   private pingTimer: ReturnType<typeof setTimeout> | null = null;
   private toolAckTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
@@ -84,6 +92,7 @@ export class AgentController {
       error: this.error,
       streams: this.streams,
       lastProcessedSeq: this.lastProcessedSeq,
+      contextHistory: this.contextHistory,
       traceEvents: this.traceEvents,
       timelineEntries: this.timelineEntries,
     });
@@ -127,6 +136,7 @@ export class AgentController {
       error: this.error,
       streams: this.streams,
       lastProcessedSeq: this.lastProcessedSeq,
+      contextHistory: this.contextHistory,
       traceEvents: this.traceEvents,
       timelineEntries: this.timelineEntries,
     };
@@ -232,6 +242,10 @@ export class AgentController {
 
   private processDeliveredMessage(message: ServerMessage): void {
     this.lastProcessedSeq = message.seq;
+
+    if (isContextSnapshotMessage(message)) {
+      this.contextHistory = applyContextSnapshot(this.contextHistory, message);
+    }
 
     if (isToolCallMessage(message)) {
       this.scheduleToolAck(message.call_id);

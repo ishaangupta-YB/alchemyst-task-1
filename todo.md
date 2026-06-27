@@ -26,10 +26,10 @@
 - [x] Filter bar by event type and content search
 
 ## Phase 3 — Context inspector
-- [ ] Syntax-highlighted JSON tree for CONTEXT_SNAPSHOT
-- [ ] Compute/display diff between snapshots
-- [ ] Lazy expansion for large payloads
-- [ ] History scrubber per context_id
+- [x] Syntax-highlighted JSON tree for CONTEXT_SNAPSHOT
+- [x] Compute/display diff between snapshots
+- [x] Lazy expansion for large payloads
+- [x] History scrubber per context_id
 
 ## Phase 4 — Reconnection + state recovery
 - [ ] Exponential-backoff reconnect indicator
