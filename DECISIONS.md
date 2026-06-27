@@ -20,6 +20,9 @@ Every chat block has a stable `id`: `TextBlock` ids are derived from `stream_id`
 ## DOM-consumed vs socket-received
 The application tracks `lastProcessedSeq`: it advances only when the buffer delivers a message and the stream reducer has incorporated it into the render model. On reconnect the controller sends `RESUME(lastProcessedSeq)`. Replayed events are fed through the same `ReorderBuffer`, so deduplication is uniform for normal and replayed traffic.
 
+## Reconnection state machine and backoff
+The controller drives the pure state machine in `src/lib/connection.ts`. An unexpected `close` or `error` transitions the connection to `RECONNECTING`, surfaces a non-blocking `reconnecting` status in the UI, and schedules a reconnect attempt. Backoff starts at 500 ms and doubles each failed attempt, capped at 10 s; a successful open resets the base delay. When a reconnect opens, the controller resets the reorder buffer to `lastProcessedSeq + 1` and sends `RESUME` as the first message, ensuring the UI never sees replayed events that were already rendered. The protocol does not define a `RESUME_ACK`, so the controller treats the send itself as the acknowledgement and moves to `CONNECTED`, ready to process replay.
+
 ## Scale scenarios
 - 50 concurrent streams: I would move from per-stream in-memory maps to a single global message buffer keyed by seq, with a virtualized timeline and context diff computed in a Web Worker.
 - 100x longer responses: I would paginate/stream the message log, keep only the visible window of context data, and run JSON diff incrementally rather than over the full snapshot.

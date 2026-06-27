@@ -1,25 +1,23 @@
 # Progress — Agent Console
 
 ## Current phase
-Phase 3 — Context inspector (complete)
+Phase 4 — Reconnection + state recovery (nearly complete)
 
 ## What changed this iteration
-- Added a pure JSON diff engine in `src/lib/context.ts` that recursively compares objects,
-  reports added/removed/modified keys, treats arrays as opaque values, and produces an
-  expandable tree structure.
-- Wrote `src/lib/__tests__/context.test.ts` covering deep equality, object/array diffs,
-  nested changes, and context history indexing by `context_id`.
-- Extended `ControllerSnapshot` with `contextHistory` and wired `CONTEXT_SNAPSHOT` messages
-  into the controller so every snapshot is stored per `context_id`.
-- Built `src/app/ContextPanel.tsx`: a collapsible side panel with context-id tabs, a
-  snapshot history scrubber, and a syntax-highlighted diff tree that is collapsed by
-  default to keep 500KB+ payloads interactive.
-- Integrated the panel into `AgentConsole.tsx` as a left-side panel alongside chat and
-  the trace timeline.
-- Added a controller test verifying `CONTEXT_SNAPSHOT` messages populate `contextHistory`.
-- Verified `npm run build` and `npm test` remain green.
+- Wired the pure connection state machine from `src/lib/connection.ts` into `AgentController`.
+- Implemented unexpected-drop detection, exponential-backoff reconnection
+  (500 ms → 1 s → 2 s → 4 s → cap 10 s), and an immediate non-blocking
+  `reconnecting` status indicator surfaced through the `StatusBadge`.
+- On reconnect the controller resets the `ReorderBuffer` to `lastProcessedSeq + 1`
+  and sends `RESUME(lastProcessedSeq)` as the first client message before any
+  replayed events are processed.
+- Added controller tests for reconnect/reopen, exponential backoff, RESUME first-on-wire,
+  duplicate-event suppression after reconnect, and intentional-close behavior.
+- Verified `npm run build` and `npm test` remain green (76 tests passing).
 
 ## Next step
-Begin Phase 4: implement exponential-backoff reconnection, `RESUME` on reconnect with
-`lastProcessedSeq`, replay/dedup stitching, preservation of pending tool cards across
- reconnects, and heartbeat/corrupt-PING handling.
+- Harden Phase 4 with a test covering a drop mid-tool-call and replayed `TOOL_RESULT`.
+- Begin Phase 5: write `README.md` (with Mermaid state diagram), finalize
+  `DECISIONS.md` required sections, expand buffer/diff edge-case tests, and run the
+  final clean build check.
+

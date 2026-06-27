@@ -28,14 +28,17 @@ function createController(autoConnect = true): {
   controller: AgentController;
   socket: MockWebSocket;
   snapshots: ReturnType<AgentController['getSnapshot']>[];
+  sockets: MockWebSocket[];
 } {
   let socket: MockWebSocket;
+  const sockets: MockWebSocket[] = [];
   const snapshots: ReturnType<AgentController['getSnapshot']>[] = [];
 
   const controller = new AgentController({
     url: 'ws://localhost:4747/ws',
     createSocket: (url: string) => {
       socket = new MockWebSocket(url);
+      sockets.push(socket);
       return socket as unknown as WebSocket;
     },
     onSnapshot: (snapshot) => snapshots.push(snapshot),
@@ -45,7 +48,28 @@ function createController(autoConnect = true): {
     controller.connect();
   }
 
-  return { controller, socket: socket!, snapshots };
+  return { controller, socket: socket!, sockets, snapshots };
+}
+
+function createReconnectController(): {
+  controller: AgentController;
+  sockets: MockWebSocket[];
+  snapshots: ReturnType<AgentController['getSnapshot']>[];
+} {
+  const sockets: MockWebSocket[] = [];
+  const snapshots: ReturnType<AgentController['getSnapshot']>[] = [];
+
+  const controller = new AgentController({
+    url: 'ws://localhost:4747/ws',
+    createSocket: (url: string) => {
+      const socket = new MockWebSocket(url);
+      sockets.push(socket);
+      return socket as unknown as WebSocket;
+    },
+    onSnapshot: (snapshot) => snapshots.push(snapshot),
+  });
+
+  return { controller, sockets, snapshots };
 }
 
 function serverMessage(message: ServerMessage): MessageEvent {
@@ -208,6 +232,168 @@ describe('AgentController', () => {
     expect(latest?.contextHistory.contexts.ctx_01?.[0]?.data).toEqual({
       report: 'Q3',
       sections: ['revenue'],
+    });
+  });
+
+  describe('reconnection', () => {
+    it('enters reconnecting after an unexpected close and reopens', () => {
+      const { socket, sockets, snapshots } = createController();
+      openSocket(socket);
+      expect(snapshots.at(-1)?.status).toBe('open');
+
+      socket.dispatchEvent(new CloseEvent('close'));
+      expect(snapshots.at(-1)?.status).toBe('reconnecting');
+
+      jest.advanceTimersByTime(500);
+      openSocket(sockets[sockets.length - 1]);
+      expect(snapshots.at(-1)?.status).toBe('open');
+    });
+
+    it('does not reconnect after an intentional close', () => {
+      const { controller, socket, snapshots } = createController();
+      openSocket(socket);
+      expect(snapshots.at(-1)?.status).toBe('open');
+
+      controller.close();
+      expect(snapshots.at(-1)?.status).toBe('closed');
+
+      jest.advanceTimersByTime(120000);
+      expect(snapshots.at(-1)?.status).toBe('closed');
+    });
+
+    it('sends RESUME as the first message after reconnect', () => {
+      const { controller, socket, sockets, snapshots } = createController();
+      openSocket(socket);
+
+      controller.sendUserMessage('hello');
+      socket.sent = [];
+
+      socket.dispatchEvent(
+        serverMessage({
+          type: MessageType.TOKEN,
+          seq: 1,
+          stream_id: 's1',
+          text: 'Hello',
+        }),
+      );
+      socket.dispatchEvent(
+        serverMessage({
+          type: MessageType.TOKEN,
+          seq: 2,
+          stream_id: 's1',
+          text: ' world',
+        }),
+      );
+      expect(snapshots.at(-1)?.lastProcessedSeq).toBe(2);
+
+      socket.dispatchEvent(new CloseEvent('close'));
+      jest.advanceTimersByTime(500);
+      const newSocket = sockets[sockets.length - 1];
+      openSocket(newSocket);
+
+      expect(newSocket.sent[0]).toEqual(
+        JSON.stringify({ type: MessageType.RESUME, last_seq: 2 }),
+      );
+    });
+
+    it('uses exponential backoff capped at 10 seconds', () => {
+      const { controller, sockets, snapshots } = createReconnectController();
+      controller.connect();
+      openSocket(sockets[0]);
+      sockets[0].dispatchEvent(new CloseEvent('close'));
+      expect(snapshots.at(-1)?.status).toBe('reconnecting');
+
+      const delays: number[] = [];
+      for (let i = 0; i < 7; i += 1) {
+        const before = jest.now();
+        jest.advanceTimersToNextTimer();
+        const after = jest.now();
+        delays.push(after - before);
+        // Fail the new connection attempt before it opens so the backoff keeps
+        // increasing. On a real network we would only increase after a failed
+        // attempt; this mirrors a connection that closes immediately.
+        sockets[sockets.length - 1].dispatchEvent(new CloseEvent('close'));
+      }
+
+      expect(delays).toEqual([500, 1000, 2000, 4000, 8000, 10000, 10000]);
+    });
+
+    it('deduplicates replayed events after reconnect', () => {
+      const { controller, socket, sockets } = createController();
+      openSocket(socket);
+      controller.sendUserMessage('report');
+
+      socket.dispatchEvent(
+        serverMessage({
+          type: MessageType.TOKEN,
+          seq: 1,
+          stream_id: 's1',
+          text: 'Before',
+        }),
+      );
+
+      socket.dispatchEvent(new CloseEvent('close'));
+      jest.advanceTimersByTime(500);
+      const newSocket = sockets[sockets.length - 1];
+      openSocket(newSocket);
+
+      // Simulate the server replaying the already-processed token.
+      newSocket.dispatchEvent(
+        serverMessage({
+          type: MessageType.TOKEN,
+          seq: 1,
+          stream_id: 's1',
+          text: 'Replayed',
+        }),
+      );
+
+      // The replayed token must not re-enter the stream.
+      expect(controller.getSnapshot().streams.s1.blocks[0]).toMatchObject({
+        text: 'Before',
+      });
+    });
+
+    it('keeps a pending tool card across a reconnect and completes it on replay', () => {
+      const { controller, socket, sockets } = createController();
+      openSocket(socket);
+      controller.sendUserMessage('lookup');
+
+      socket.dispatchEvent(
+        serverMessage({
+          type: MessageType.TOOL_CALL,
+          seq: 1,
+          stream_id: 's1',
+          call_id: 'tc1',
+          tool_name: 'lookup_metric',
+          args: { metric: 'revenue' },
+        }),
+      );
+      expect(controller.getSnapshot().streams.s1.blocks[0]).toMatchObject({
+        kind: 'tool_call',
+        status: 'pending',
+      });
+
+      socket.dispatchEvent(new CloseEvent('close'));
+      jest.advanceTimersByTime(500);
+      const newSocket = sockets[sockets.length - 1];
+      openSocket(newSocket);
+
+      // Server replays the result for the pending call.
+      newSocket.dispatchEvent(
+        serverMessage({
+          type: MessageType.TOOL_RESULT,
+          seq: 2,
+          stream_id: 's1',
+          call_id: 'tc1',
+          result: { value: '23%' },
+        }),
+      );
+
+      expect(controller.getSnapshot().streams.s1.blocks[0]).toMatchObject({
+        kind: 'tool_call',
+        status: 'complete',
+        result: { value: '23%' },
+      });
     });
   });
 });

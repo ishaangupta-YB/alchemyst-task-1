@@ -1,5 +1,11 @@
 import { ReorderBuffer } from './buffer';
 import {
+  ConnectionEventType,
+  ConnectionState,
+  transition,
+  type ConnectionEvent,
+} from './connection';
+import {
   applyContextSnapshot,
   emptyContextHistory,
   type ContextHistory,
@@ -18,13 +24,17 @@ import { appendTimelineEntry, type TimelineEntry, type TraceEvent } from './time
 
 /**
  * The WebSocket connection state from the UI's point of view. This is a
- * simplified rendering-facing view; the full protocol state machine lives in
- * `connection.ts` and can be integrated later for reconnection logic.
+ * rendering-facing projection of the full protocol state machine in
+ * `connection.ts`. Sub-states such as `streaming` and `tool_call_pending`
+ * are intentionally collapsed to `open` because the rendering layer only
+ * needs to know when the socket is usable.
  */
 export type ControllerStatus =
   | 'idle'
   | 'connecting'
   | 'open'
+  | 'reconnecting'
+  | 'resuming'
   | 'closed'
   | 'error';
 
@@ -66,6 +76,7 @@ export class AgentController {
   private createSocket: SocketFactory;
 
   private socket: WebSocket | null = null;
+  private connectionState = ConnectionState.IDLE;
   private status: ControllerStatus = 'idle';
   private error?: string;
   private buffer: ReorderBuffer = new ReorderBuffer();
@@ -78,6 +89,9 @@ export class AgentController {
 
   private pingTimer: ReturnType<typeof setTimeout> | null = null;
   private toolAckTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectDelayMs = 500;
+  private closingIntentionally = false;
 
   constructor(options: AgentControllerOptions) {
     this.url = options.url;
@@ -98,31 +112,85 @@ export class AgentController {
     });
   }
 
-  private setStatus(status: ControllerStatus, error?: string): void {
-    this.status = status;
+  private static mapStatus(state: ConnectionState): ControllerStatus {
+    switch (state) {
+      case ConnectionState.IDLE:
+        return 'idle';
+      case ConnectionState.CONNECTING:
+        return 'connecting';
+      case ConnectionState.CONNECTED:
+      case ConnectionState.STREAMING:
+      case ConnectionState.TOOL_CALL_PENDING:
+        return 'open';
+      case ConnectionState.RECONNECTING:
+        return 'reconnecting';
+      case ConnectionState.RESUMING:
+        return 'resuming';
+      case ConnectionState.CLOSED:
+        return 'closed';
+      case ConnectionState.ERROR:
+        return 'error';
+    }
+  }
+
+  private setConnectionState(state: ConnectionState, error?: string): void {
+    this.connectionState = state;
+    this.status = AgentController.mapStatus(state);
     this.error = error;
     this.emitSnapshot();
+  }
+
+  private transition(event: ConnectionEvent, error?: string): void {
+    const result = transition(this.connectionState, event);
+    this.setConnectionState(result.state, error);
+    if (result.effect === 'send_resume') {
+      this.sendResume();
+    }
   }
 
   connect(): void {
     if (this.socket) return;
 
-    this.setStatus('connecting');
+    this.cancelReconnect();
+    this.closingIntentionally = false;
+    this.transition({ type: ConnectionEventType.CONNECT_REQUESTED });
     const socket = this.createSocket(this.url);
     this.socket = socket;
 
     socket.addEventListener('open', () => {
-      this.setStatus('open');
+      // Server replays missed events after RESUME, so reset the buffer to the
+      // next expected sequence before sending it.
+      if (this.connectionState === ConnectionState.RECONNECTING) {
+        this.buffer.reset(this.lastProcessedSeq + 1);
+      }
+      this.transition({ type: ConnectionEventType.SOCKET_OPEN });
+      this.reconnectDelayMs = 500;
+      if (this.connectionState === ConnectionState.RESUMING) {
+        // The protocol does not define a RESUME_ACK, so we treat the RESUME
+        // send as acknowledged for the purposes of the state machine.
+        this.transition({ type: ConnectionEventType.RESUME_ACK });
+      }
     });
 
     socket.addEventListener('close', () => {
       this.socket = null;
       this.clearTimers();
-      this.setStatus('closed');
+      this.cancelReconnect();
+      if (this.closingIntentionally) {
+        this.closingIntentionally = false;
+        this.transition({ type: ConnectionEventType.CLOSE_REQUESTED });
+      } else {
+        this.transition({ type: ConnectionEventType.SOCKET_CLOSE });
+        this.scheduleReconnect();
+      }
     });
 
     socket.addEventListener('error', () => {
-      this.setStatus('error', 'WebSocket error');
+      this.transition({
+        type: ConnectionEventType.SOCKET_ERROR,
+        message: 'WebSocket error',
+      });
+      this.scheduleReconnect();
     });
 
     socket.addEventListener('message', (event) => {
@@ -143,10 +211,30 @@ export class AgentController {
   }
 
   close(): void {
+    this.closingIntentionally = true;
     this.socket?.close();
-    this.socket = null;
-    this.clearTimers();
-    this.setStatus('closed');
+  }
+
+  private sendResume(): void {
+    this.send({ type: MessageType.RESUME, last_seq: this.lastProcessedSeq });
+  }
+
+  private cancelReconnect(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private scheduleReconnect(): void {
+    if (this.reconnectTimer || this.closingIntentionally) return;
+
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.connect();
+    }, this.reconnectDelayMs);
+
+    this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, 10000);
   }
 
   sendUserMessage(content: string): void {

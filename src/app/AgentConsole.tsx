@@ -146,11 +146,13 @@ function StatusBadge({ status }: { status: string }): JSX.Element {
   const color =
     status === 'open'
       ? '#16a34a'
-      : status === 'connecting'
+      : status === 'connecting' || status === 'resuming'
         ? '#ca8a04'
-        : status === 'error'
-          ? '#dc2626'
-          : '#6b7280';
+        : status === 'reconnecting'
+          ? '#9333ea'
+          : status === 'error'
+            ? '#dc2626'
+            : '#6b7280';
 
   return (
     <span

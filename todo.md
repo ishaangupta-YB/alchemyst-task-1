@@ -32,11 +32,11 @@
 - [x] History scrubber per context_id
 
 ## Phase 4 — Reconnection + state recovery
-- [ ] Exponential-backoff reconnect indicator
-- [ ] Send RESUME on reconnect with last fully-processed seq
-- [ ] Replay and deduplicate events; stitch into DOM
-- [ ] Preserve tool card waiting state across drops
-- [ ] Heartbeat PONG and corrupt PING handling
+- [x] Exponential-backoff reconnect indicator
+- [x] Send RESUME on reconnect with last fully-processed seq
+- [x] Replay and deduplicate events; stitch into DOM
+- [x] Preserve tool card waiting state across drops
+- [x] Heartbeat PONG and corrupt PING handling
 
 ## Phase 5 — Deliverable docs + hardening
 - [ ] `README.md` with architecture summary, Mermaid state diagram, run instructions
