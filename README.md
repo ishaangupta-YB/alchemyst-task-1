@@ -41,14 +41,31 @@ stateDiagram-v2
 
 ## Run the app against the agent server
 
-1. Start the mock backend:
+1. Start the mock backend. Either use Docker:
 
-```bash
-cd agent-server
-docker build -t agent-server .
-docker run -p 4747:4747 agent-server            # normal mode
-docker run -p 4747:4747 agent-server --mode chaos  # chaos mode
-```
+   ```bash
+   cd agent-server
+   docker build -t agent-server .
+   docker run -p 4747:4747 agent-server            # normal mode
+   docker run -p 4747:4747 agent-server --mode chaos  # chaos mode
+   ```
+
+   Or run it directly with Node (useful on the same EC2 instance the UI runs on):
+
+   ```bash
+   cd agent-server
+   npm install
+   npm run build
+   npm start                        # normal mode
+   npm start -- --mode chaos        # chaos mode
+   ```
+
+   If you are already in the console project directory, you can also run:
+
+   ```bash
+   npm run start:backend            # normal mode
+   npm run start:backend -- --mode chaos  # chaos mode
+   ```
 
 2. In another terminal, install and run the console:
 
@@ -66,6 +83,8 @@ npm run start
    curl http://localhost:3000/api/health
    # expected: {"status":"ok","agentBackendReachable":true, ...}
    ```
+
+   If `agentBackendReachable` is `false`, the console will not be able to connect: make sure the agent server is running on `ws://localhost:4747/ws` before opening the UI.
 
    To override the backend URL (for example when the agent server runs elsewhere), set `AGENT_WS_URL` before starting:
 

@@ -122,6 +122,21 @@ app.prepare().then(async () => {
         }
       };
 
+      const runDoClose = () => {
+        if (code === 1011 || reason === 'agent backend unreachable') {
+          // Give the browser a brief tick to finish its side of the handshake
+          // and emit the open event before we send the fatal close frame.
+          // Without this, the close frame can beat the open event over a slow
+          // or proxied link (e.g. an SSH tunnel) and the browser reports an
+          // ambiguous 1006 "closed before connection established" instead of
+          // the intended 1011 "agent backend unreachable", which in turn makes
+          // the controller retry instead of stopping.
+          setTimeout(doClose, 150);
+        } else {
+          doClose();
+        }
+      };
+
       // If the browser hasn't finished its handshake yet, wait for the server-
       // side 'open' event before sending the close frame. Closing a socket that
       // is still handshaking makes some browsers log "WebSocket is closed
@@ -131,17 +146,17 @@ app.prepare().then(async () => {
       if (clientSocket.readyState === WebSocket.CONNECTING) {
         const onOpen = () => {
           clearTimeout(fallbackTimer);
-          doClose();
+          runDoClose();
         };
         const fallbackTimer = setTimeout(() => {
           clientSocket.off('open', onOpen);
           if (clientSocket.readyState === WebSocket.CONNECTING) {
             clientSocket.terminate();
           }
-        }, 1000);
+        }, 5000);
         clientSocket.once('open', onOpen);
       } else {
-        doClose();
+        runDoClose();
       }
     };
 
