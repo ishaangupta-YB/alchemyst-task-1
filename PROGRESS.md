@@ -1,22 +1,15 @@
 # Progress — Agent Console
 
 ## Current phase
-Phase 5 — Deliverable docs + hardening (senior review pass continuing)
+Complete — senior review finished, all BLOCKER/HIGH issues fixed and verified.
 
 ## What changed this iteration
-- Fixed the MED timeline issue in `src/lib/controller.ts`: server events are
-  now recorded only after the reorder buffer confirms they are deliverable.
-  In-order events are still recorded immediately so a `PING` precedes its
-  `PONG` in the trace; duplicate and out-of-order events no longer create
-  duplicate timeline rows during chaos mode.
-- Added regression tests in `src/lib/__tests__/controller.test.ts` for
-  duplicate-event suppression and out-of-order event deferral in the timeline.
-- Updated `REVIEW.md` and `todo.md` to mark the timeline issue as fixed and
-  corrected the stale unchecked state of the per-message-type validation item.
-- Verified `npm run build` succeeds and `npm test` passes with 115 tests.
+- Performed the final verification step required by the review objective:
+  - `npm install`: up to date, 366 packages audited.
+  - `npm run build`: succeeded with strict TypeScript (Next.js 14.2.35).
+  - `npm test`: 7 suites, **117 tests** passing.
+- Confirmed `.AGENT_DONE` already exists and the project is in a green, shippable state.
+- Updated `REVIEW.md` with the explicit verification record for this iteration.
 
 ## Next step
-Continue fixing remaining MED/LOW issues documented in `REVIEW.md`: lazy
-context-diff children for large payloads, smart auto-scroll near the bottom,
-remove dead `eventForServerMessage`, fix `ContextPanel` scrubber index reset,
-and type `StatusBadge` exhaustively with `ControllerStatus`.
+None. All BLOCKER/HIGH review issues have been fixed, regression tests are in place, build/test are green, and the remaining documented MED/LOW items are intentionally left for human triage per the review objective.
