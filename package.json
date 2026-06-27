@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node server.js",
     "build": "next build",
+    "postbuild": "node -e \"const fs=require('fs'),cp=require('child_process');let id=process.env.BUILD_ID;if(!id){try{id=cp.execSync('git rev-parse HEAD',{timeout:5000}).toString().trim();}catch{id=String(Date.now());}}fs.writeFileSync('.next/BUILD_ID',id);\"",
     "start": "NODE_ENV=production node server.js",
     "test": "jest"
   },
