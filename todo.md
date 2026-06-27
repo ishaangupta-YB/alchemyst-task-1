@@ -39,8 +39,8 @@
 - [x] Heartbeat PONG and corrupt PING handling
 
 ## Phase 5 — Deliverable docs + hardening
-- [ ] `README.md` with architecture summary, Mermaid state diagram, run instructions
-- [ ] `DECISIONS.md` with required sections including TOOL_ACK race condition
-- [ ] Expand buffer/diff engine edge-case tests
-- [ ] Final clean build + test check
-- [ ] Create `.AGENT_DONE`
+- [x] `README.md` with architecture summary, Mermaid state diagram, run instructions
+- [x] `DECISIONS.md` with required sections including TOOL_ACK race condition
+- [x] Expand buffer/diff engine edge-case tests
+- [x] Final clean build + test check
+- [x] Create `.AGENT_DONE`

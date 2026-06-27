@@ -203,4 +203,69 @@ describe('diffAtIndex', () => {
     expect(pagesNode?.op).toBe('added');
     expect(sectionsNode?.op).toBe('modified');
   });
+
+  it('diffs objects with no shared keys as all added/removed', () => {
+    const diff = diffJson({ a: 1, b: 2 }, { c: 3, d: 4 });
+    expect(diff.op).toBe('modified');
+    expect(diff.children.map((child) => [child.key, child.op])).toEqual([
+      ['a', 'removed'],
+      ['b', 'removed'],
+      ['c', 'added'],
+      ['d', 'added'],
+    ]);
+  });
+
+  it('reports type changes as modified leaves', () => {
+    const diff = diffJson({ value: 1 }, { value: '1' });
+    const valueNode = diff.children.find((child) => child.key === 'value');
+    expect(valueNode?.op).toBe('modified');
+    expect(valueNode?.oldValue).toBe(1);
+    expect(valueNode?.newValue).toBe('1');
+    expect(valueNode?.children).toEqual([]);
+  });
+
+  it('handles empty objects and arrays', () => {
+    expect(diffJson({}, {}).op).toBe('unchanged');
+    expect(diffJson([], []).op).toBe('unchanged');
+    expect(diffJson({}, { a: 1 }).op).toBe('modified');
+    expect(diffJson({ a: 1 }, {}).op).toBe('modified');
+  });
+
+  it('reports nested object additions and removals', () => {
+    const diff = diffJson(
+      { user: { name: 'Ada' } },
+      { user: { name: 'Ada', age: 36 }, org: 'Alchemyst' },
+    );
+    expect(diff.op).toBe('modified');
+    const orgNode = diff.children.find((child) => child.key === 'org');
+    expect(orgNode?.op).toBe('added');
+
+    const userNode = diff.children.find((child) => child.key === 'user');
+    const ageNode = userNode?.children.find((child) => child.key === 'age');
+    expect(ageNode?.op).toBe('added');
+  });
+
+  it('keeps unrelated nested branches unchanged', () => {
+    const diff = diffJson(
+      { a: { deep: { value: 1 } }, b: 2 },
+      { a: { deep: { value: 1 } }, b: 3 },
+    );
+    expect(diff.op).toBe('modified');
+    const aNode = diff.children.find((child) => child.key === 'a');
+    expect(aNode?.op).toBe('unchanged');
+    const bNode = diff.children.find((child) => child.key === 'b');
+    expect(bNode?.op).toBe('modified');
+  });
+
+  it('returns null for out-of-range snapshot indexes', () => {
+    const msg = {
+      type: MessageType.CONTEXT_SNAPSHOT as const,
+      seq: 1,
+      context_id: 'ctx_01',
+      data: { report: 'Q3' },
+    };
+    const history = applyContextSnapshot(emptyContextHistory(), msg);
+    expect(diffAtIndex(history, 'ctx_01', -1)).toBeNull();
+    expect(diffAtIndex(history, 'ctx_01', 5)).toBeNull();
+  });
 });

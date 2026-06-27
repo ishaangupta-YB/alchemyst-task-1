@@ -1,23 +1,14 @@
 # Progress — Agent Console
 
 ## Current phase
-Phase 4 — Reconnection + state recovery (nearly complete)
+Phase 5 — Deliverable docs + hardening (complete)
 
 ## What changed this iteration
-- Wired the pure connection state machine from `src/lib/connection.ts` into `AgentController`.
-- Implemented unexpected-drop detection, exponential-backoff reconnection
-  (500 ms → 1 s → 2 s → 4 s → cap 10 s), and an immediate non-blocking
-  `reconnecting` status indicator surfaced through the `StatusBadge`.
-- On reconnect the controller resets the `ReorderBuffer` to `lastProcessedSeq + 1`
-  and sends `RESUME(lastProcessedSeq)` as the first client message before any
-  replayed events are processed.
-- Added controller tests for reconnect/reopen, exponential backoff, RESUME first-on-wire,
-  duplicate-event suppression after reconnect, and intentional-close behavior.
-- Verified `npm run build` and `npm test` remain green (76 tests passing).
+- Expanded `ReorderBuffer` edge-case tests: duplicate buffered seq before flush, sorted snapshot, multi-gap close/burst.
+- Expanded JSON diff engine tests: no-shared-key objects, type changes, empty objects/arrays, nested additions/removals, unchanged branches, out-of-range snapshot indexes.
+- Rewrote `README.md` with a 2-3 sentence architecture summary, a Mermaid connection-state diagram, run instructions against `agent-server`, placeholder screenshot section, and project structure overview.
+- Finalized `DECISIONS.md` with explicit required sections: seq ordering/dedup data structure and why, layout-shift prevention strategy, DOM-consumed vs socket-received recovery, 50-concurrent-streams scenario, 100x-longer-responses scenario, and the `TOOL_ACK` timeout race condition.
+- Verified `npm run build` succeeds and `npm test` passes with 86 tests.
 
 ## Next step
-- Harden Phase 4 with a test covering a drop mid-tool-call and replayed `TOOL_RESULT`.
-- Begin Phase 5: write `README.md` (with Mermaid state diagram), finalize
-  `DECISIONS.md` required sections, expand buffer/diff edge-case tests, and run the
-  final clean build check.
-
+Project is complete. Stop condition met; `.AGENT_DONE` will be created at the repo root.

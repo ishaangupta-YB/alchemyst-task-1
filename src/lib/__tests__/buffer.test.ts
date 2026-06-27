@@ -86,4 +86,38 @@ describe('ReorderBuffer', () => {
     expect(buffer.size()).toBe(0);
     expect(buffer.push(token(10, 'x')).delivered.map((m) => m.seq)).toEqual([10]);
   });
+
+  it('flags duplicate seq values that are buffered before the expected seq arrives', () => {
+    const buffer = new ReorderBuffer();
+    expect(buffer.push(token(2, 'first 2')).duplicate).toBe(false);
+    expect(buffer.push(token(2, 'duplicate 2')).duplicate).toBe(true);
+    expect(buffer.size()).toBe(1);
+
+    const flush = buffer.push(token(1, 'one'));
+    expect(flush.delivered.map((m) => m.seq)).toEqual([1, 2]);
+    expect(flush.delivered.map((m) => (m as TokenMessage).text)).toEqual(['one', 'first 2']);
+  });
+
+  it('returns a sorted snapshot of buffered messages', () => {
+    const buffer = new ReorderBuffer();
+    buffer.push(token(5, 'e'));
+    buffer.push(token(2, 'b'));
+    buffer.push(token(4, 'd'));
+
+    const snapshot = buffer.snapshot();
+    expect(snapshot.map((m) => m.seq)).toEqual([2, 4, 5]);
+    expect(buffer.size()).toBe(3);
+  });
+
+  it('delivers multiple sequential gaps as they close', () => {
+    const buffer = new ReorderBuffer();
+    expect(buffer.push(token(1, 'a')).delivered.map((m) => m.seq)).toEqual([1]);
+    expect(buffer.push(token(3, 'c')).delivered).toHaveLength(0);
+    expect(buffer.push(token(5, 'e')).delivered).toHaveLength(0);
+
+    expect(buffer.push(token(2, 'b')).delivered.map((m) => m.seq)).toEqual([2, 3]);
+    expect(buffer.push(token(4, 'd')).delivered.map((m) => m.seq)).toEqual([4, 5]);
+    expect(buffer.getExpectedSeq()).toBe(6);
+    expect(buffer.size()).toBe(0);
+  });
 });
