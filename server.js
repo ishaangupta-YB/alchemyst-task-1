@@ -72,10 +72,11 @@ app.prepare().then(async () => {
     };
 
     const closeClient = (code = 1000, reason = '') => {
-      if (clientSocket.readyState === WebSocket.OPEN) {
+      if (
+        clientSocket.readyState === WebSocket.OPEN ||
+        clientSocket.readyState === WebSocket.CONNECTING
+      ) {
         clientSocket.close(code, reason);
-      } else if (clientSocket.readyState === WebSocket.CONNECTING) {
-        clientSocket.terminate();
       }
     };
 
