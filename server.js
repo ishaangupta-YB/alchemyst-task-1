@@ -111,14 +111,37 @@ app.prepare().then(async () => {
     };
 
     const closeClient = (code = 1000, reason = '') => {
-      if (
-        clientSocket.readyState === WebSocket.OPEN ||
-        clientSocket.readyState === WebSocket.CONNECTING
-      ) {
-        if (code === 1011 || reason === 'agent backend unreachable') {
-          console.warn(`< Closing /ws client (${code} ${reason})`);
+      if (clientSocket.readyState === WebSocket.CLOSED) return;
+
+      const doClose = () => {
+        if (clientSocket.readyState === WebSocket.OPEN) {
+          if (code === 1011 || reason === 'agent backend unreachable') {
+            console.warn(`< Closing /ws client (${code} ${reason})`);
+          }
+          clientSocket.close(code, reason);
         }
-        clientSocket.close(code, reason);
+      };
+
+      // If the browser hasn't finished its handshake yet, wait for the server-
+      // side 'open' event before sending the close frame. Closing a socket that
+      // is still handshaking makes some browsers log "WebSocket is closed
+      // before the connection is established" and report an ambiguous 1006
+      // close code, which breaks the controller's "1011 = fatal" handling and
+      // can cause an infinite reconnect loop.
+      if (clientSocket.readyState === WebSocket.CONNECTING) {
+        const onOpen = () => {
+          clearTimeout(fallbackTimer);
+          doClose();
+        };
+        const fallbackTimer = setTimeout(() => {
+          clientSocket.off('open', onOpen);
+          if (clientSocket.readyState === WebSocket.CONNECTING) {
+            clientSocket.terminate();
+          }
+        }, 1000);
+        clientSocket.once('open', onOpen);
+      } else {
+        doClose();
       }
     };
 
