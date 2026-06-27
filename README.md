@@ -60,6 +60,13 @@ npm run start
 
 3. Open `http://localhost:3000` in your browser. The console auto-connects to `/ws`, which the custom server proxies to `ws://localhost:4747/ws`, so only port `3000` needs to be reachable. If the agent server is not running, the console will log a startup warning and browser WebSocket connections will close with code `1011 agent backend unreachable`; start the agent server and the client will reconnect automatically.
 
+   You can verify the setup at any time with the `/api/health` endpoint:
+
+   ```bash
+   curl http://localhost:3000/api/health
+   # expected: {"status":"ok","agentBackendReachable":true, ...}
+   ```
+
    To override the backend URL (for example when the agent server runs elsewhere), set `AGENT_WS_URL` before starting:
 
    ```bash

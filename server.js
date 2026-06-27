@@ -56,14 +56,18 @@ function pingBackend(url) {
 }
 
 app.prepare().then(async () => {
-  const backendReachable = await pingBackend(agentUrl);
+  const startupBackendReachable = await pingBackend(agentUrl);
   const buildId = getBuildId();
 
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
     const parsedUrl = parse(req.url, true);
     if (parsedUrl.pathname === '/api/health') {
+      // Re-ping the backend on every health check so the result reflects the
+      // current state, not just the moment the UI server started.
+      const backendReachable = await pingBackend(agentUrl);
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
       res.end(
         JSON.stringify({
           status: 'ok',
@@ -84,12 +88,21 @@ app.prepare().then(async () => {
 
   const wss = new WebSocket.Server({ server, path: '/ws' });
 
-  wss.on('connection', (clientSocket) => {
+  wss.on('connection', (clientSocket, req) => {
+    const clientAddr = req.socket.remoteAddress || 'unknown';
+    console.log(`> WebSocket client connected on /ws from ${clientAddr}`);
+
     const backendSocket = new WebSocket(agentUrl);
 
     let backendOpen = false;
     /** @type {Array<{ data: import('ws').RawData; isBinary: boolean }>} */
     const pending = [];
+
+    clientSocket.on('close', (code, reason) => {
+      console.log(
+        `< WebSocket client disconnected (${code}${reason ? ` - ${reason}` : ''})`,
+      );
+    });
 
     const closeBackend = () => {
       if (backendSocket.readyState !== WebSocket.CLOSED) {
@@ -102,6 +115,9 @@ app.prepare().then(async () => {
         clientSocket.readyState === WebSocket.OPEN ||
         clientSocket.readyState === WebSocket.CONNECTING
       ) {
+        if (code === 1011 || reason === 'agent backend unreachable') {
+          console.warn(`< Closing /ws client (${code} ${reason})`);
+        }
         clientSocket.close(code, reason);
       }
     };
@@ -156,7 +172,7 @@ app.prepare().then(async () => {
     console.log(
       `> Ready on http://localhost:${port} in ${dev ? 'dev' : 'production'} mode (agent WS: ${agentUrl})`,
     );
-    if (!backendReachable) {
+    if (!startupBackendReachable) {
       console.warn(
         `⚠️  Agent backend at ${agentUrl} is not reachable. Browser WebSocket connections to /ws will close immediately. Make sure the agent server is running.`,
       );
