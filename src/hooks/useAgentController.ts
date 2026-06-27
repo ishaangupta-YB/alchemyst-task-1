@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AgentController,
   ConnectionState,
@@ -38,10 +38,17 @@ export function useAgentController(url: string): {
     };
   }, [url]);
 
+  const sendMessage = useCallback(
+    (content: string) => controllerRef.current?.sendUserMessage(content),
+    [],
+  );
+  const connect = useCallback(() => controllerRef.current?.connect(), []);
+  const disconnect = useCallback(() => controllerRef.current?.close(), []);
+
   return {
     snapshot,
-    sendMessage: (content: string) => controllerRef.current?.sendUserMessage(content),
-    connect: () => controllerRef.current?.connect(),
-    disconnect: () => controllerRef.current?.close(),
+    sendMessage,
+    connect,
+    disconnect,
   };
 }
