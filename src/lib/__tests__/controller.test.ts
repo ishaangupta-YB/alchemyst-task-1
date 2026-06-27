@@ -164,6 +164,58 @@ describe('AgentController', () => {
     });
   });
 
+  it('cancels TOOL_ACK when TOOL_RESULT arrives first', () => {
+    const { socket } = createController();
+    openSocket(socket);
+
+    socket.dispatchEvent(
+      serverMessage({
+        type: MessageType.TOOL_CALL,
+        seq: 1,
+        stream_id: 's1',
+        call_id: 'tc1',
+        tool_name: 'lookup',
+        args: { query: 'revenue' },
+      }),
+    );
+    socket.dispatchEvent(
+      serverMessage({
+        type: MessageType.TOOL_RESULT,
+        seq: 2,
+        stream_id: 's1',
+        call_id: 'tc1',
+        result: { value: '23%' },
+      }),
+    );
+
+    jest.advanceTimersByTime(600);
+    expect(socket.sent).toHaveLength(0);
+  });
+
+  it('resets sequence tracking for each USER_MESSAGE', () => {
+    const { controller, socket, snapshots } = createController();
+    openSocket(socket);
+
+    controller.sendUserMessage('first');
+    socket.dispatchEvent(
+      serverMessage({ type: MessageType.TOKEN, seq: 1, stream_id: 's1', text: 'A' }),
+    );
+    expect(snapshots.at(-1)?.lastProcessedSeq).toBe(1);
+
+    controller.sendUserMessage('second');
+    // The server restarts seq at 1 for the new turn. The client must not treat
+    // the new response as a duplicate of the previous turn.
+    socket.dispatchEvent(
+      serverMessage({ type: MessageType.TOKEN, seq: 1, stream_id: 's2', text: 'B' }),
+    );
+    const latest = snapshots.at(-1);
+    expect(latest?.lastProcessedSeq).toBe(1);
+    expect(latest?.streams.s2?.blocks[0]).toMatchObject({
+      kind: 'text',
+      text: 'B',
+    });
+  });
+
   it('delivers ordered TOKEN messages to the snapshot', () => {
     const { controller, socket, snapshots } = createController();
     openSocket(socket);
@@ -212,6 +264,36 @@ describe('AgentController', () => {
     expect(latest?.traceEvents).toHaveLength(2);
     expect(latest?.traceEvents[0]?.direction).toBe('server');
     expect(latest?.traceEvents[1]).toMatchObject({ direction: 'client', payload: { type: MessageType.PONG, echo: 'abc' } });
+  });
+
+  it('answers every PING with an immediate PONG', () => {
+    const { socket } = createController();
+    openSocket(socket);
+
+    socket.dispatchEvent(serverMessage({ type: MessageType.PING, seq: 1, challenge: 'first' }));
+    socket.dispatchEvent(serverMessage({ type: MessageType.PING, seq: 2, challenge: 'second' }));
+
+    expect(socket.sent).toHaveLength(2);
+    expect(JSON.parse(socket.sent[0])).toEqual({ type: MessageType.PONG, echo: 'first' });
+    expect(JSON.parse(socket.sent[1])).toEqual({ type: MessageType.PONG, echo: 'second' });
+  });
+
+  it('advances lastProcessedSeq for PING messages', () => {
+    const { socket, snapshots } = createController();
+    openSocket(socket);
+
+    socket.dispatchEvent(serverMessage({ type: MessageType.PING, seq: 1, challenge: 'abc' }));
+    expect(snapshots.at(-1)?.lastProcessedSeq).toBe(1);
+  });
+
+  it('does not send duplicate PONGs for duplicate PINGs', () => {
+    const { socket } = createController();
+    openSocket(socket);
+
+    socket.dispatchEvent(serverMessage({ type: MessageType.PING, seq: 1, challenge: 'abc' }));
+    socket.dispatchEvent(serverMessage({ type: MessageType.PING, seq: 1, challenge: 'abc' }));
+
+    expect(socket.sent).toHaveLength(1);
   });
 
   it('stores CONTEXT_SNAPSHOT messages in context history', () => {

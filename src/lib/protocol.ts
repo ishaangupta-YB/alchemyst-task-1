@@ -134,6 +134,10 @@ export function isToolCallMessage(msg: ServerMessage): msg is ToolCallMessage {
   return msg.type === MessageType.TOOL_CALL;
 }
 
+export function isToolResultMessage(msg: ServerMessage): msg is ToolResultMessage {
+  return msg.type === MessageType.TOOL_RESULT;
+}
+
 export function isContextSnapshotMessage(
   msg: ServerMessage,
 ): msg is ContextSnapshotMessage {

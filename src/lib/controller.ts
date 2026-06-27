@@ -15,6 +15,7 @@ import {
   isServerMessage,
   isPingMessage,
   isToolCallMessage,
+  isToolResultMessage,
   isContextSnapshotMessage,
   type ClientMessage,
   type ServerMessage,
@@ -87,9 +88,10 @@ export class AgentController {
   private nextTraceId = 1;
   private contextHistory: ContextHistory = emptyContextHistory();
 
-  private pingTimer: ReturnType<typeof setTimeout> | null = null;
   private toolAckTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Heartbeat seq values for which a PONG has already been sent. */
+  private ackedPingSeqs: Set<number> = new Set();
   private reconnectDelayMs = 500;
   private closingIntentionally = false;
 
@@ -238,6 +240,13 @@ export class AgentController {
   }
 
   sendUserMessage(content: string): void {
+    // The server resets seq and event history for every new user message
+    // (server.ts:208-211). Reset the client-side sequence tracker too, and
+    // drop pending acknowledgements for the previous aborted stream.
+    this.clearTimers();
+    this.lastProcessedSeq = 0;
+    this.buffer.reset(1);
+    this.ackedPingSeqs.clear();
     this.send({ type: MessageType.USER_MESSAGE, content });
   }
 
@@ -273,10 +282,6 @@ export class AgentController {
   }
 
   private clearTimers(): void {
-    if (this.pingTimer) {
-      clearTimeout(this.pingTimer);
-      this.pingTimer = null;
-    }
     this.toolAckTimers.forEach((timer) => clearTimeout(timer));
     this.toolAckTimers.clear();
   }
@@ -298,9 +303,14 @@ export class AgentController {
     this.recordServerEvent(parsed);
 
     if (isPingMessage(parsed)) {
-      this.handlePing(parsed);
-      this.emitSnapshot();
-      return;
+      // Answer heartbeats immediately. We keep a Set keyed by seq so we never
+      // send duplicate PONGs for duplicate PINGs. The PING still goes through
+      // the reorder buffer below so lastProcessedSeq advances in order.
+      if (!this.ackedPingSeqs.has(parsed.seq)) {
+        const challenge = typeof parsed.challenge === 'string' ? parsed.challenge : '';
+        this.send({ type: MessageType.PONG, echo: challenge });
+        this.ackedPingSeqs.add(parsed.seq);
+      }
     }
 
     const result = this.buffer.push(parsed);
@@ -315,19 +325,6 @@ export class AgentController {
     this.emitSnapshot();
   }
 
-  private handlePing(message: ServerMessage & { challenge: string }): void {
-    // Schedule the PONG inside a timer so we measure from receipt. The server
-    // allows up to 3 seconds; we answer well inside that even if the main
-    // thread is busy rendering.
-    if (this.pingTimer) {
-      clearTimeout(this.pingTimer);
-    }
-    this.pingTimer = setTimeout(() => {
-      this.send({ type: MessageType.PONG, echo: message.challenge ?? '' });
-      this.pingTimer = null;
-    }, 100);
-  }
-
   private processDeliveredMessage(message: ServerMessage): void {
     this.lastProcessedSeq = message.seq;
 
@@ -337,6 +334,17 @@ export class AgentController {
 
     if (isToolCallMessage(message)) {
       this.scheduleToolAck(message.call_id);
+    }
+
+    if (isToolResultMessage(message)) {
+      // If the acknowledgment timer is still pending, the result arrived
+      // before the UI-level 500ms ack window. Sending TOOL_ACK after the
+      // result is logged by the server as "unexpected".
+      const timer = this.toolAckTimers.get(message.call_id);
+      if (timer) {
+        clearTimeout(timer);
+        this.toolAckTimers.delete(message.call_id);
+      }
     }
 
     this.streams = applyServerMessage(this.streams, message);
