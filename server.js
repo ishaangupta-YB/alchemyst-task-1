@@ -17,7 +17,36 @@ const agentUrl = process.env.AGENT_WS_URL || 'ws://localhost:4747/ws';
 const app = next({ dev });
 const handle = app.getRequestHandler();
 
-app.prepare().then(() => {
+/**
+ * Non-blocking probe that checks whether the agent backend WebSocket is
+ * reachable. A failed probe does not prevent the UI server from starting,
+ * but it logs a clear warning so operators know why browser WebSocket
+ * connections will immediately close.
+ */
+function pingBackend(url) {
+  return new Promise((resolve) => {
+    const socket = new WebSocket(url);
+    const timer = setTimeout(() => {
+      socket.terminate();
+      resolve(false);
+    }, 3000);
+
+    socket.on('open', () => {
+      clearTimeout(timer);
+      socket.close();
+      resolve(true);
+    });
+
+    socket.on('error', () => {
+      clearTimeout(timer);
+      resolve(false);
+    });
+  });
+}
+
+app.prepare().then(async () => {
+  const backendReachable = await pingBackend(agentUrl);
+
   const server = createServer((req, res) => {
     const parsedUrl = parse(req.url, true);
     handle(req, res, parsedUrl).catch((err) => {
@@ -42,8 +71,10 @@ app.prepare().then(() => {
       }
     };
 
-    const closeClient = () => {
-      if (clientSocket.readyState !== WebSocket.CLOSED) {
+    const closeClient = (code = 1000, reason = '') => {
+      if (clientSocket.readyState === WebSocket.OPEN) {
+        clientSocket.close(code, reason);
+      } else if (clientSocket.readyState === WebSocket.CONNECTING) {
         clientSocket.terminate();
       }
     };
@@ -65,9 +96,11 @@ app.prepare().then(() => {
       }
     });
 
-    clientSocket.on('close', closeBackend);
+    clientSocket.on('close', () => {
+      closeBackend();
+    });
     clientSocket.on('error', (err) => {
-      console.error('Client WS error:', err);
+      console.error('Client WS error:', err.message);
       closeBackend();
     });
 
@@ -82,10 +115,12 @@ app.prepare().then(() => {
       }
     });
 
-    backendSocket.on('close', closeClient);
+    backendSocket.on('close', () => {
+      closeClient(1000, 'agent backend closed');
+    });
     backendSocket.on('error', (err) => {
-      console.error('Backend WS error:', err);
-      closeClient();
+      console.error('Backend WS error:', err.message);
+      closeClient(1011, 'agent backend unreachable');
     });
   });
 
@@ -94,5 +129,10 @@ app.prepare().then(() => {
     console.log(
       `> Ready on http://localhost:${port} in ${dev ? 'dev' : 'production'} mode (agent WS: ${agentUrl})`,
     );
+    if (!backendReachable) {
+      console.warn(
+        `⚠️  Agent backend at ${agentUrl} is not reachable. Browser WebSocket connections to /ws will close immediately. Make sure the agent server is running.`,
+      );
+    }
   });
 });
