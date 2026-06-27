@@ -197,7 +197,14 @@ app.prepare().then(async () => {
     });
 
     backendSocket.on('close', () => {
-      closeClient(1000, 'agent backend closed');
+      // If the backend never managed to open, the connection failure should be
+      // treated as "unreachable" so the client stops retrying instead of seeing
+      // a generic 1000 close that triggers reconnect loops.
+      if (backendOpen) {
+        closeClient(1000, 'agent backend closed');
+      } else {
+        closeClient(1011, 'agent backend unreachable');
+      }
     });
     backendSocket.on('error', (err) => {
       console.error('Backend WS error:', err.message);

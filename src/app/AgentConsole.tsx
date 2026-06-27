@@ -14,13 +14,64 @@ export default function AgentConsole(): JSX.Element {
   const [input, setInput] = useState('');
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [timelineOpen, setTimelineOpen] = useState(true);
+  const [backendReachable, setBackendReachable] = useState<boolean | null>(null);
+  const [backendMessage, setBackendMessage] = useState<string>('');
+  const healthIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const isUserScrolledUpRef = useRef(false);
 
   useEffect(() => {
+    let cancelled = false;
+    const abortController = new AbortController();
+
+    async function checkBackendHealth() {
+      try {
+        const response = await fetch('/api/health', {
+          signal: abortController.signal,
+          cache: 'no-store',
+        });
+        const data = await response.json();
+        if (cancelled) return;
+
+        const reachable = data.agentBackendReachable === true;
+        setBackendReachable(reachable);
+        setBackendMessage(
+          reachable
+            ? ''
+            : 'Agent backend is not reachable. Start it with `npm run start:backend` (or make sure ws://localhost:4747/ws is available).',
+        );
+
+        if (reachable && healthIntervalRef.current) {
+          clearInterval(healthIntervalRef.current);
+          healthIntervalRef.current = null;
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setBackendReachable(false);
+        setBackendMessage(
+          'Unable to reach the console health endpoint. Is the UI server running on port 3000?',
+        );
+      }
+    }
+
+    checkBackendHealth();
+    healthIntervalRef.current = setInterval(checkBackendHealth, 2000);
+
+    return () => {
+      cancelled = true;
+      abortController.abort();
+      if (healthIntervalRef.current) {
+        clearInterval(healthIntervalRef.current);
+        healthIntervalRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!backendReachable) return;
     connect();
     return () => disconnect();
-  }, [connect, disconnect]);
+  }, [backendReachable, connect, disconnect]);
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -79,6 +130,21 @@ export default function AgentConsole(): JSX.Element {
           gap: '1rem',
         }}
       >
+        {backendReachable !== true && (
+          <div
+            style={{
+              padding: '0.75rem',
+              borderRadius: '0.375rem',
+              background: '#fef3c7',
+              color: '#92400e',
+              fontSize: '0.875rem',
+            }}
+          >
+            {backendReachable === null
+              ? 'Checking agent backend availability...'
+              : backendMessage}
+          </div>
+        )}
         <header
           style={{
             display: 'flex',
