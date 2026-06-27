@@ -59,6 +59,8 @@ export type AgentControllerOptions = {
   onSnapshot?: (snapshot: ControllerSnapshot) => void;
   onProtocolViolation?: (message: string) => void;
   createSocket?: SocketFactory;
+  /** Maximum number of automatic reconnection attempts before giving up. */
+  maxReconnectAttempts?: number;
 };
 
 /**
@@ -101,12 +103,15 @@ export class AgentController {
   private hasActiveStream = false;
   private reconnectDelayMs = 500;
   private closingIntentionally = false;
+  private reconnectAttempts = 0;
+  private readonly maxReconnectAttempts: number;
 
   constructor(options: AgentControllerOptions) {
     this.url = options.url;
     this.onSnapshot = options.onSnapshot;
     this.onProtocolViolation = options.onProtocolViolation;
     this.createSocket = options.createSocket ?? ((url: string) => new WebSocket(url));
+    this.maxReconnectAttempts = options.maxReconnectAttempts ?? 20;
   }
 
   private emitSnapshot(): void {
@@ -179,6 +184,7 @@ export class AgentController {
       }
       this.transition({ type: ConnectionEventType.SOCKET_OPEN });
       this.reconnectDelayMs = 500;
+      this.reconnectAttempts = 0;
       if (this.connectionState === ConnectionState.RESUMING) {
         // RESUME is sent automatically by the SOCKET_OPEN transition's effect.
         // Leave the resuming state as soon as the RESUME message has been sent;
@@ -268,6 +274,16 @@ export class AgentController {
 
   private scheduleReconnect(): void {
     if (this.reconnectTimer || this.closingIntentionally) return;
+
+    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      this.setConnectionState(
+        ConnectionState.ERROR,
+        'Too many reconnection attempts; refresh to retry.',
+      );
+      return;
+    }
+
+    this.reconnectAttempts += 1;
 
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;

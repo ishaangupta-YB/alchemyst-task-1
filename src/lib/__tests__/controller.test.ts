@@ -51,7 +51,7 @@ function createController(autoConnect = true): {
   return { controller, socket: socket!, sockets, snapshots };
 }
 
-function createReconnectController(): {
+function createReconnectController(maxReconnectAttempts?: number): {
   controller: AgentController;
   sockets: MockWebSocket[];
   snapshots: ReturnType<AgentController['getSnapshot']>[];
@@ -67,6 +67,7 @@ function createReconnectController(): {
       return socket as unknown as WebSocket;
     },
     onSnapshot: (snapshot) => snapshots.push(snapshot),
+    maxReconnectAttempts,
   });
 
   return { controller, sockets, snapshots };
@@ -531,6 +532,32 @@ describe('AgentController', () => {
       expect(newSocket.sent[0]).toEqual(
         JSON.stringify({ type: MessageType.RESUME, last_seq: 2 }),
       );
+    });
+
+    it('gives up after the configured number of reconnection attempts', () => {
+      const { controller, sockets, snapshots } = createReconnectController(3);
+      controller.connect();
+      openSocket(sockets[0]);
+      expect(snapshots.at(-1)?.status).toBe('open');
+
+      // Trigger three failed reconnect attempts without any of them opening.
+      sockets[0].dispatchEvent(new CloseEvent('close'));
+      for (let i = 0; i < 3; i += 1) {
+        jest.advanceTimersToNextTimer();
+        expect(snapshots.at(-1)?.status).toBe('reconnecting');
+        sockets[sockets.length - 1].dispatchEvent(new CloseEvent('close'));
+      }
+
+      // The next failure should exceed the limit and stop retrying.
+      jest.runOnlyPendingTimers();
+      expect(snapshots.at(-1)?.status).toBe('error');
+      expect(snapshots.at(-1)?.error).toMatch(/Too many reconnection attempts/);
+
+      // Initial socket + three reconnect attempts; no further sockets created.
+      expect(sockets.length).toBe(4);
+      jest.advanceTimersByTime(120000);
+      expect(snapshots.at(-1)?.status).toBe('error');
+      expect(sockets.length).toBe(4);
     });
 
     it('uses exponential backoff capped at 10 seconds', () => {
