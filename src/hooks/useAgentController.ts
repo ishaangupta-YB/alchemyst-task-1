@@ -1,7 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AgentController, type ControllerSnapshot } from '@/lib/controller';
+import {
+  AgentController,
+  ConnectionState,
+  type ControllerSnapshot,
+} from '@/lib/controller';
 import { emptyContextHistory } from '@/lib/context';
 
 export function useAgentController(url: string): {
@@ -13,6 +17,7 @@ export function useAgentController(url: string): {
   const controllerRef = useRef<AgentController | null>(null);
   const [snapshot, setSnapshot] = useState<ControllerSnapshot>({
     status: 'idle',
+    connectionState: ConnectionState.IDLE,
     streams: {},
     lastProcessedSeq: 0,
     contextHistory: emptyContextHistory(),

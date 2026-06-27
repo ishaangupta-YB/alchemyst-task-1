@@ -91,12 +91,24 @@ Severity legend:
   that duplicate server events do not create duplicate timeline entries and
   that out-of-order messages are only recorded once they become deliverable.
 
+### Iteration 7
+
+- Exposed the underlying `ConnectionState` on `ControllerSnapshot` so sub-states
+  such as `streaming` and `tool_call_pending` are observable for debugging and
+  end-to-end testing. Updated `useAgentController.ts` to initialise the new
+  field.
+- Added a controller end-to-end test verifying the sub-state transitions
+  `connected → streaming → tool_call_pending → streaming → connected` through a
+  mid-stream tool call interruption and resume.
+- Added a controller end-to-end test for reconnect replay that includes an
+  interleaved `PING`: replayed `TOKEN` and `PING` events are deduplicated and
+  the replayed heartbeat does not produce a second `PONG`.
+
 ## Test gaps observed
 
-- No controller test that observes the sub-state transitions (`streaming` → `tool_call_pending` → `streaming`) end-to-end; only the state-machine unit tests cover this.
-- No end-to-end test exercising a full reconnect replay path with interleaved `PING` events.
+None remaining.
 
 ## Completion status
 
-All **BLOCKER** and **HIGH** issues identified in this review have been fixed, regression tests have been added, and `npm run build` + `npm test` remain green (115 tests passing). The remaining **MED** and **LOW** items have been left documented above for human triage per the review objective. This review deliverable is complete.
+All **BLOCKER** and **HIGH** issues identified in this review have been fixed, regression tests have been added, the two previously observed controller test gaps are now covered, and `npm run build` + `npm test` remain green (117 tests passing). The remaining **MED** and **LOW** items have been left documented above for human triage per the review objective. This review deliverable is complete.
 

@@ -6,6 +6,7 @@ import {
   type ConnectionEvent,
   type TransitionContext,
 } from './connection';
+export { ConnectionState };
 import {
   applyContextSnapshot,
   emptyContextHistory,
@@ -42,6 +43,7 @@ export type ControllerStatus =
 
 export type ControllerSnapshot = {
   status: ControllerStatus;
+  connectionState: ConnectionState;
   error?: string;
   streams: StreamMap;
   lastProcessedSeq: number;
@@ -110,6 +112,7 @@ export class AgentController {
   private emitSnapshot(): void {
     this.onSnapshot?.({
       status: this.status,
+      connectionState: this.connectionState,
       error: this.error,
       streams: this.streams,
       lastProcessedSeq: this.lastProcessedSeq,
@@ -213,6 +216,7 @@ export class AgentController {
   getSnapshot(): ControllerSnapshot {
     return {
       status: this.status,
+      connectionState: this.connectionState,
       error: this.error,
       streams: this.streams,
       lastProcessedSeq: this.lastProcessedSeq,

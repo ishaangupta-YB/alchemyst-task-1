@@ -1,4 +1,4 @@
-import { AgentController } from '../controller';
+import { AgentController, ConnectionState } from '../controller';
 import { MessageType, type ServerMessage } from '../protocol';
 
 class MockWebSocket extends EventTarget {
@@ -299,6 +299,43 @@ describe('AgentController', () => {
     expect(latest?.traceEvents[1]).toMatchObject({ direction: 'client', payload: { type: MessageType.PONG, echo: 'abc' } });
   });
 
+  it('tracks connection sub-states end-to-end through tool call interruption and resume', () => {
+    const { socket, snapshots } = createController();
+    openSocket(socket);
+    expect(snapshots.at(-1)?.connectionState).toBe(ConnectionState.CONNECTED);
+
+    socket.dispatchEvent(
+      serverMessage({ type: MessageType.TOKEN, seq: 1, stream_id: 's1', text: 'Hello' }),
+    );
+    expect(snapshots.at(-1)?.connectionState).toBe(ConnectionState.STREAMING);
+
+    socket.dispatchEvent(
+      serverMessage({
+        type: MessageType.TOOL_CALL,
+        seq: 2,
+        stream_id: 's1',
+        call_id: 'tc1',
+        tool_name: 'lookup',
+        args: { query: 'revenue' },
+      }),
+    );
+    expect(snapshots.at(-1)?.connectionState).toBe(ConnectionState.TOOL_CALL_PENDING);
+
+    socket.dispatchEvent(
+      serverMessage({
+        type: MessageType.TOOL_RESULT,
+        seq: 3,
+        stream_id: 's1',
+        call_id: 'tc1',
+        result: { value: '23%' },
+      }),
+    );
+    expect(snapshots.at(-1)?.connectionState).toBe(ConnectionState.STREAMING);
+
+    socket.dispatchEvent(serverMessage({ type: MessageType.STREAM_END, seq: 4, stream_id: 's1' }));
+    expect(snapshots.at(-1)?.connectionState).toBe(ConnectionState.CONNECTED);
+  });
+
   it('answers every PING with an immediate PONG', () => {
     const { socket } = createController();
     openSocket(socket);
@@ -551,6 +588,60 @@ describe('AgentController', () => {
         status: 'complete',
         result: { value: '23%' },
       });
+    });
+
+    it('deduplicates replayed events including interleaved PINGs', () => {
+      const { controller, socket, sockets } = createController();
+      openSocket(socket);
+      controller.sendUserMessage('hello');
+
+      // Normal ordered delivery: token, heartbeat, token.
+      socket.dispatchEvent(
+        serverMessage({ type: MessageType.TOKEN, seq: 1, stream_id: 's1', text: 'Hello' }),
+      );
+      socket.dispatchEvent(serverMessage({ type: MessageType.PING, seq: 2, challenge: 'abc' }));
+      socket.dispatchEvent(
+        serverMessage({ type: MessageType.TOKEN, seq: 3, stream_id: 's1', text: ' world' }),
+      );
+
+      expect(controller.getSnapshot().lastProcessedSeq).toBe(3);
+      expect(sockets[0].sent.filter((m) => JSON.parse(m).type === MessageType.PONG)).toHaveLength(1);
+
+      const beforeReconnect = controller.getSnapshot();
+      expect(beforeReconnect.streams.s1.blocks[0]).toMatchObject({ text: 'Hello world' });
+      const timelineCountBeforeReconnect = beforeReconnect.timelineEntries.length;
+      const traceCountBeforeReconnect = beforeReconnect.traceEvents.length;
+
+      // Connection drops and reconnects; the server replays everything.
+      socket.dispatchEvent(new CloseEvent('close'));
+      jest.advanceTimersByTime(500);
+      const newSocket = sockets[sockets.length - 1];
+      openSocket(newSocket);
+
+      expect(JSON.parse(newSocket.sent[0])).toEqual({ type: MessageType.RESUME, last_seq: 3 });
+
+      newSocket.dispatchEvent(
+        serverMessage({ type: MessageType.TOKEN, seq: 1, stream_id: 's1', text: 'Replayed' }),
+      );
+      newSocket.dispatchEvent(serverMessage({ type: MessageType.PING, seq: 2, challenge: 'abc' }));
+      newSocket.dispatchEvent(
+        serverMessage({ type: MessageType.TOKEN, seq: 3, stream_id: 's1', text: 'Dup' }),
+      );
+
+      // Replayed duplicates must not change the stream or timeline, and the
+      // replayed PING must not produce a second PONG. The RESUME itself is a
+      // legitimate new client trace event, so the trace count grows by one.
+      const afterReplay = controller.getSnapshot();
+      expect(afterReplay.streams.s1.blocks[0]).toMatchObject({ text: 'Hello world' });
+      expect(afterReplay.timelineEntries).toHaveLength(timelineCountBeforeReconnect);
+      expect(afterReplay.traceEvents).toHaveLength(traceCountBeforeReconnect + 1);
+      expect(afterReplay.traceEvents.at(-1)).toMatchObject({
+        direction: 'client',
+        payload: { type: MessageType.RESUME, last_seq: 3 },
+      });
+      expect(
+        newSocket.sent.filter((m) => JSON.parse(m).type === MessageType.PONG),
+      ).toHaveLength(0);
     });
   });
 });
