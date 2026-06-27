@@ -49,6 +49,19 @@ app.prepare().then(async () => {
 
   const server = createServer((req, res) => {
     const parsedUrl = parse(req.url, true);
+    if (parsedUrl.pathname === '/api/health') {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify({
+          status: 'ok',
+          agentBackendReachable: backendReachable,
+          agentUrl,
+          websocketPath: '/ws',
+        }),
+      );
+      return;
+    }
     handle(req, res, parsedUrl).catch((err) => {
       console.error('Error handling request:', err);
       res.statusCode = 500;
