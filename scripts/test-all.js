@@ -2,10 +2,11 @@
 /**
  * Single-command full verification suite.
  *
- * Runs unit tests, build, foreground smoke, and background daemon regression
- * sequentially. This makes it easy to confirm that a change has not regressed
- * any of the launch/verification paths that were hardened while unsticking the
- * previous run.
+ * Runs unit tests, the agent-server TypeScript build, the Next.js build,
+ * foreground smoke, and background daemon regression sequentially. This makes
+ * it easy to confirm that a change has not regressed any of the
+ * launch/verification paths that were hardened while unsticking the previous
+ * run.
  */
 const { spawnSync } = require('child_process');
 
@@ -16,6 +17,7 @@ const steps = [
   ['npm', ['run', 'test:redirect-guard'], 'redirect guard regression test'],
   ['npm', ['run', 'test:nohup-guard'], 'nohup guard regression test'],
   ['npm', ['test'], 'Jest unit tests'],
+  ['npm', ['run', 'build:backend'], 'agent-server TypeScript build'],
   ['npm', ['run', 'build'], 'Next.js production build'],
   ['npm', ['run', 'test:smoke'], 'foreground smoke test'],
   ['npm', ['run', 'test:daemon'], 'background daemon regression test'],
