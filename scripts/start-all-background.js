@@ -15,7 +15,7 @@ const net = require('net');
 const path = require('path');
 
 const ROOT = process.cwd();
-const UI_HOST = process.env.HOST || '127.0.0.1';
+const UI_HOST = process.env.HOST || 'localhost';
 const UI_PORT = process.env.PORT || '3000';
 const LOG_PATH = process.env.START_ALL_LOG || '/tmp/agent-console-start-all.log';
 const PID_PATH = process.env.START_ALL_PID || '/tmp/agent-console-start-all.pid';
