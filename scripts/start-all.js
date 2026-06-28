@@ -103,32 +103,42 @@ const backend = start('backend', 'npm', ['run', 'start:backend'], {
   cwd: process.cwd(),
 });
 
+/** @type {import('child_process').ChildProcess | undefined} */
+let frontend;
+let shuttingDown = false;
+
+const shutdown = (signal) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\n[start:all] received ${signal}, shutting down...`);
+  backend.kill(signal);
+  if (frontend) {
+    frontend.kill(signal);
+  }
+};
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+backend.on('exit', (code) => {
+  if (code !== 0 && code !== null && !shuttingDown) {
+    console.error(`[start:all] backend exited unexpectedly with code ${code}`);
+    if (frontend) {
+      frontend.kill('SIGTERM');
+    }
+  }
+});
+
 waitForPort(BACKEND_PORT)
   .then(() => {
     console.log(`[start:all] backend is listening on port ${BACKEND_PORT}`);
-    const frontend = start('frontend', 'npm', ['run', 'start'], {
+    frontend = start('frontend', 'npm', ['run', 'start'], {
       cwd: process.cwd(),
     });
-
-    const shutdown = (signal) => {
-      console.log(`\n[start:all] received ${signal}, shutting down...`);
-      backend.kill(signal);
-      frontend.kill(signal);
-    };
-
-    process.on('SIGINT', () => shutdown('SIGINT'));
-    process.on('SIGTERM', () => shutdown('SIGTERM'));
 
     frontend.on('exit', (code) => {
       backend.kill('SIGTERM');
       process.exit(code ?? 0);
-    });
-
-    backend.on('exit', (code) => {
-      if (code !== 0 && code !== null) {
-        console.error(`[start:all] backend exited unexpectedly with code ${code}`);
-        frontend.kill('SIGTERM');
-      }
     });
 
     return waitForPort(UI_PORT, 120000)
@@ -143,5 +153,8 @@ waitForPort(BACKEND_PORT)
   .catch((err) => {
     console.error('[start:all]', err.message);
     backend.kill('SIGTERM');
+    if (frontend) {
+      frontend.kill('SIGTERM');
+    }
     process.exit(1);
   });
