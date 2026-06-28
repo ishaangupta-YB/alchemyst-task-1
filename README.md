@@ -82,7 +82,9 @@ npm run start
 npm run start:all   # builds the backend/UI, starts both services, stops both on Ctrl+C
 ```
 
-3. Open `http://localhost:3000` in your browser. The console first checks `/api/health`, then auto-connects to `/ws` only when the agent backend is reachable. The custom server proxies `/ws` to `ws://localhost:4747/ws`, so only port `3000` needs to be reachable.
+`npm run start:all` waits until both the backend and the UI health endpoint report that everything is ready. Only then it prints a ready line like `[start:all] UI is ready → open http://localhost:3000/ ...`; open that URL in your browser.
+
+The console first checks `/api/health`, then auto-connects to `/ws` only when the agent backend is reachable. The custom server proxies `/ws` to `ws://localhost:4747/ws`, so only port `3000` needs to be reachable.
 
    If the agent server is not running, the UI shows a clear banner instead of attempting to connect, and keeps polling `/api/health` until the backend comes online. Once the backend is reachable, the console connects automatically. The proxy also returns a fatal `1011 agent backend unreachable` close frame for any direct `/ws` connections, so the controller stops retrying instead of looping.
 

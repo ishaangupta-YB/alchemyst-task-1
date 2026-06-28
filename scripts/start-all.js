@@ -8,8 +8,12 @@
  */
 const { spawn } = require('child_process');
 const net = require('net');
+const http = require('http');
 
 const BACKEND_PORT = 4747;
+const UI_PORT = process.env.PORT || '3000';
+const UI_HOST = process.env.HOST || '127.0.0.1';
+const UI_HEALTH_URL = `http://${UI_HOST}:${UI_PORT}/api/health`;
 
 function waitForPort(port, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
@@ -40,6 +44,46 @@ function waitForPort(port, timeoutMs = 30000) {
       socket.connect(port, '127.0.0.1');
     };
     tryConnect();
+  });
+}
+
+function waitForHealth(url, timeoutMs = 120000) {
+  return new Promise((resolve, reject) => {
+    const start = Date.now();
+    const check = () => {
+      http
+        .get(url, { timeout: 2000 }, (res) => {
+          let body = '';
+          res.on('data', (chunk) => (body += chunk));
+          res.on('end', () => {
+            if (res.statusCode === 200) {
+              try {
+                const data = JSON.parse(body);
+                if (data.agentBackendReachable === true) {
+                  resolve(data);
+                  return;
+                }
+              } catch {
+                // ignore malformed body and retry
+              }
+            }
+            retry();
+          });
+        })
+        .on('error', retry)
+        .on('timeout', function () {
+          this.destroy();
+          retry();
+        });
+    };
+    const retry = () => {
+      if (Date.now() - start > timeoutMs) {
+        reject(new Error(`Timed out waiting for ${url} to report a reachable backend`));
+        return;
+      }
+      setTimeout(check, 500);
+    };
+    check();
   });
 }
 
@@ -86,6 +130,15 @@ waitForPort(BACKEND_PORT)
         frontend.kill('SIGTERM');
       }
     });
+
+    return waitForPort(UI_PORT, 120000)
+      .then(() => waitForHealth(UI_HEALTH_URL))
+      .then((health) => {
+        const displayHost = UI_HOST === '0.0.0.0' || UI_HOST === '::' ? 'localhost' : UI_HOST;
+        console.log(
+          `[start:all] UI is ready → open http://${displayHost}:${UI_PORT}/ (build ${health.buildId?.slice(0, 7) ?? 'unknown'})`,
+        );
+      });
   })
   .catch((err) => {
     console.error('[start:all]', err.message);
