@@ -22,6 +22,11 @@ const BACKEND_PORT = 4747;
 const EXPECTED_JEST_TEST_COUNT = 131;
 const EXPECTED_JEST_SUITE_COUNT = 9;
 
+// Integration assertions observed at the last green agent-server verification.
+// This guard catches a whole integration flow being accidentally skipped or the
+// results line format changing undetected.
+const EXPECTED_AGENT_SERVER_PASSED = 29;
+
 const steps = [
   ['npm', ['run', 'test:setsid-guard'], 'setsid guard regression test'],
   ['npm', ['run', 'test:redirect-guard'], 'redirect guard regression test'],
@@ -36,6 +41,24 @@ const steps = [
   ['npm', ['run', 'test:stuck-recovery'], 'stuck-iteration recovery regression test'],
   ['npm', ['run', 'test:start-all-teardown'], 'foreground launcher child-teardown regression test'],
 ];
+
+function assertAgentServerCount(label, output) {
+  const match = output.match(/Results:\s+(\d+)\s+passed,\s+(\d+)\s+failed/);
+  if (!match) {
+    throw new Error(`${label}: could not find agent-server results line in output`);
+  }
+  const passed = parseInt(match[1], 10);
+  const failed = parseInt(match[2], 10);
+  if (failed > 0) {
+    throw new Error(`${label}: ${failed} integration assertion(s) failed`);
+  }
+  if (passed !== EXPECTED_AGENT_SERVER_PASSED) {
+    throw new Error(
+      `${label}: expected exactly ${EXPECTED_AGENT_SERVER_PASSED} integration assertions to pass, ` +
+        `but ${passed} passed; a test flow may have been skipped or a new assertion added without updating the baseline.`,
+    );
+  }
+}
 
 function assertTestCount(label, output) {
   const testMatch = output.match(/Tests:\s+(\d+)\s+passed,\s+(\d+)\s+total/);
@@ -123,9 +146,11 @@ async function main() {
     console.log(`\n[test:all] running: ${label} (timeout ${STEP_TIMEOUT_MS}ms)`);
 
     const isJest = label === 'Jest unit tests';
+    const isAgentServer = label === 'agent-server integration test';
+    const shouldPipe = isJest || isAgentServer;
     const result = spawnSync(command, args, {
       cwd: ROOT,
-      stdio: isJest ? 'pipe' : 'inherit',
+      stdio: shouldPipe ? 'pipe' : 'inherit',
       timeout: STEP_TIMEOUT_MS,
     });
 
@@ -136,8 +161,8 @@ async function main() {
     }
 
     if (result.status !== 0 || result.error) {
-      if (isJest && result.stdout) process.stdout.write(result.stdout);
-      if (isJest && result.stderr) process.stderr.write(result.stderr);
+      if (shouldPipe && result.stdout) process.stdout.write(result.stdout);
+      if (shouldPipe && result.stderr) process.stderr.write(result.stderr);
       failedStep = label;
       exitCode = result.status ?? 1;
       break;
@@ -150,6 +175,20 @@ async function main() {
       process.stderr.write(stderr);
       try {
         assertTestCount(label, stdout + stderr);
+      } catch (err) {
+        failedStep = err.message;
+        exitCode = 1;
+        break;
+      }
+    }
+
+    if (isAgentServer) {
+      const stdout = result.stdout ? result.stdout.toString() : '';
+      const stderr = result.stderr ? result.stderr.toString() : '';
+      process.stdout.write(stdout);
+      process.stderr.write(stderr);
+      try {
+        assertAgentServerCount(label, stdout + stderr);
       } catch (err) {
         failedStep = err.message;
         exitCode = 1;
