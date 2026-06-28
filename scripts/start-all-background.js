@@ -21,6 +21,10 @@ const LOG_PATH = process.env.START_ALL_LOG || '/tmp/agent-console-start-all.log'
 const PID_PATH = process.env.START_ALL_PID || '/tmp/agent-console-start-all.pid';
 const STARTUP_TIMEOUT_MS = Number(process.env.START_ALL_TIMEOUT_MS || '180000');
 
+// Legacy paths used by the stuck `setsid bash -c 'npm run start:all ...' &` run.
+const LEGACY_PID_PATH = '/tmp/startall.pid';
+const LEGACY_LOG_PATH = '/tmp/startall.log';
+
 function waitForHealth(url, timeoutMs) {
   return new Promise((resolve, reject) => {
     const start = Date.now();
@@ -117,6 +121,40 @@ function isProcessAlive(pid) {
   }
 }
 
+async function cleanupLegacyStuckDaemon() {
+  let legacyPid;
+  try {
+    legacyPid = Number(fs.readFileSync(LEGACY_PID_PATH, 'utf8').trim());
+  } catch {
+    legacyPid = undefined;
+  }
+
+  if (legacyPid && isProcessAlive(legacyPid)) {
+    console.log(
+      `[start:all:bg] cleaning up legacy stuck daemon ${legacyPid} from ${LEGACY_PID_PATH}`,
+    );
+    try {
+      process.kill(-legacyPid, 'SIGTERM');
+      await new Promise((r) => setTimeout(r, 1000));
+    } catch {
+      // ignore
+    }
+    try {
+      process.kill(-legacyPid, 'SIGKILL');
+    } catch {
+      // ignore
+    }
+  }
+
+  for (const path of [LEGACY_PID_PATH, LEGACY_LOG_PATH]) {
+    try {
+      fs.unlinkSync(path);
+    } catch {
+      // ignore missing files
+    }
+  }
+}
+
 function killListenersOnPort(port, signal = 'SIGTERM') {
   return new Promise((resolve) => {
     const flag = signal === 'SIGKILL' ? '-KILL' : '-TERM';
@@ -176,6 +214,8 @@ async function main() {
       // ignore
     }
   }
+
+  await cleanupLegacyStuckDaemon();
 
   await ensurePortsFree();
 
