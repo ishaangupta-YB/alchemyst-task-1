@@ -11,13 +11,21 @@
 const { spawnSync } = require('child_process');
 const net = require('net');
 
+const {
+  UI_PORT,
+  BACKEND_PORT,
+  AGENT_SERVER_INTEGRATION_PORT,
+} = require('./port-config');
+
 const ROOT = process.cwd();
-const UI_PORT = process.env.PORT || '3000';
-const BACKEND_PORT = 4747;
-const AGENT_SERVER_INTEGRATION_PORT = parseInt(
-  process.env.AGENT_SERVER_INTEGRATION_PORT || '4748',
-  10,
-);
+
+if (UI_PORT === BACKEND_PORT || UI_PORT === AGENT_SERVER_INTEGRATION_PORT || BACKEND_PORT === AGENT_SERVER_INTEGRATION_PORT) {
+  console.error(
+    '[test:all] FAIL: UI, backend, and agent-server integration ports must be distinct. ' +
+      `Got UI=${UI_PORT}, backend=${BACKEND_PORT}, integration=${AGENT_SERVER_INTEGRATION_PORT}.`,
+  );
+  process.exit(1);
+}
 
 // Number of Jest tests and suites observed at the last green verification.
 // These guards catch a whole suite or test file being silently skipped while
@@ -131,8 +139,9 @@ const STEP_TIMEOUT_MS = parseInt(process.env.TEST_ALL_STEP_TIMEOUT_MS || '600000
 function cleanup() {
   console.log('\n[test:all] cleaning any existing or leftover background processes');
   // stop:all:bg handles the normal pidfile, legacy /tmp/startall.* files, and
-  // kills any remaining listeners on ports 3000/4747/4748 via fuser. It exits 0 when
-  // nothing needs to be cleaned, so this is safe to run as both pre/post flight.
+  // kills any remaining listeners on the configured UI/backend/integration ports
+  // via fuser. It exits 0 when nothing needs to be cleaned, so this is safe to run
+  // as both pre/post flight.
   spawnSync('npm', ['run', 'stop:all:bg'], {
     cwd: ROOT,
     stdio: 'inherit',

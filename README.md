@@ -121,10 +121,19 @@ The console first checks `/api/health`, then auto-connects to `/ws` only when th
 
      The UI server listens on all interfaces (IPv4 and IPv6) by default so it works with any SSH tunnel target. To make it listen on a specific interface, set `HOST` before starting:
 
-    ```bash
-    HOST=127.0.0.1 npm run start   # only accept IPv4 loopback connections
-    HOST=::1 npm run start          # only accept IPv6 loopback connections
-    ```
+     ```bash
+     HOST=127.0.0.1 npm run start   # only accept IPv4 loopback connections
+     HOST=::1 npm run start          # only accept IPv6 loopback connections
+     ```
+
+     To run the stack on non-default ports, set `PORT`, `AGENT_SERVER_PORT`, and `AGENT_SERVER_INTEGRATION_PORT`:
+
+     ```bash
+     PORT=3001 AGENT_SERVER_PORT=4750 npm run start:all
+     PORT=3001 AGENT_SERVER_PORT=4750 AGENT_SERVER_INTEGRATION_PORT=4749 npm run test:all
+     ```
+
+     All launchers, smoke tests, cleanup scripts, and the agent-server integration tests read these variables.
 
    To make the browser connect to a different WebSocket URL directly instead of using the proxy, set `NEXT_PUBLIC_AGENT_WS_URL` before building:
 

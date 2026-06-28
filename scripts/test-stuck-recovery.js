@@ -12,13 +12,14 @@ const { spawn, execFileSync, execSync } = require('child_process');
 const fs = require('fs');
 const net = require('net');
 const http = require('http');
+const { BACKEND_PORT, UI_PORT } = require('./port-config');
 
 const ROOT = process.cwd();
 const LEGACY_PID_PATH = '/tmp/startall.pid';
 const LEGACY_LOG_PATH = '/tmp/startall.log';
 const PID_PATH = process.env.START_ALL_PID || '/tmp/agent-console-start-all.pid';
 const LOG_PATH = process.env.START_ALL_LOG || '/tmp/agent-console-start-all.log';
-const UI_HEALTH_URL = `http://${process.env.HOST || 'localhost'}:${process.env.PORT || '3000'}/api/health`;
+const UI_HEALTH_URL = `http://${process.env.HOST || 'localhost'}:${UI_PORT}/api/health`;
 const STARTUP_TIMEOUT_MS = 180_000;
 
 function isPortListening(port, timeoutMs = 1000) {
@@ -39,8 +40,8 @@ function isPortListening(port, timeoutMs = 1000) {
 }
 
 async function ensurePortsFree() {
-  const backend = await isPortListening(4747);
-  const ui = await isPortListening(3000);
+  const backend = await isPortListening(BACKEND_PORT);
+  const ui = await isPortListening(UI_PORT);
   if (backend || ui) {
     throw new Error(`ports are already in use: backend=${backend} ui=${ui}`);
   }
@@ -121,7 +122,7 @@ function stopDaemon() {
 async function waitForPortsFree(timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (!(await isPortListening(4747)) && !(await isPortListening(3000))) return true;
+    if (!(await isPortListening(BACKEND_PORT)) && !(await isPortListening(UI_PORT))) return true;
     await new Promise((r) => setTimeout(r, 300));
   }
   return false;
@@ -198,7 +199,7 @@ async function main() {
   }
 
   if (!(await waitForPortsFree())) {
-    throw new Error('ports 3000 and/or 4747 are still in use after cleanup');
+    throw new Error(`ports ${UI_PORT} and/or ${BACKEND_PORT} are still in use after cleanup`);
   }
 
   console.log('[stuck-recovery] PASS');

@@ -18,10 +18,9 @@ const http = require('http');
 const net = require('net');
 const WebSocket = require('ws');
 const { isProductionBuildFresh, getGitHead } = require('./build-id');
+const { BACKEND_PORT, UI_PORT } = require('./port-config');
 
 const ROOT = process.cwd();
-const BACKEND_PORT = 4747;
-const UI_PORT = process.env.PORT || '3000';
 const UI_HOST = process.env.HOST || 'localhost';
 const UI_HEALTH_URL = `http://${UI_HOST}:${UI_PORT}/api/health`;
 const WS_URL = `ws://${UI_HOST}:${UI_PORT}/ws`;
@@ -175,7 +174,7 @@ async function stopDaemon() {
     await new Promise((r) => setTimeout(r, 300));
   }
 
-  throw new Error('Ports 3000 and/or 4747 are still listening after stop');
+  throw new Error(`Ports ${UI_PORT} and/or ${BACKEND_PORT} are still listening after stop`);
 }
 
 async function startDaemon() {

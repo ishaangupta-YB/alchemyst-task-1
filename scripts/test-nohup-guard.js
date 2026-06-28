@@ -11,6 +11,7 @@
 const { execSync } = require('child_process');
 const fs = require('fs');
 const net = require('net');
+const { BACKEND_PORT, UI_PORT } = require('./port-config');
 
 const ROOT = process.cwd();
 const LOG_PATH = '/tmp/startall-nohup-guard.log';
@@ -35,8 +36,8 @@ function isPortListening(port, timeoutMs = 1000) {
 }
 
 async function ensurePortsFree() {
-  const backend = await isPortListening(4747);
-  const ui = await isPortListening(3000);
+  const backend = await isPortListening(BACKEND_PORT);
+  const ui = await isPortListening(UI_PORT);
   if (backend || ui) {
     throw new Error(`ports are already in use: backend=${backend} ui=${ui}`);
   }
@@ -71,7 +72,7 @@ async function waitForProcessExit(pid, timeoutMs) {
 async function waitForPortsFree(timeoutMs = 5000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (!(await isPortListening(4747)) && !(await isPortListening(3000))) return true;
+    if (!(await isPortListening(BACKEND_PORT)) && !(await isPortListening(UI_PORT))) return true;
     await new Promise((r) => setTimeout(r, 300));
   }
   return false;
@@ -137,7 +138,7 @@ async function main() {
     } catch {
       // ignore cleanup failures
     }
-    throw new Error('ports 3000 and/or 4747 are listening after the nohup launcher exited');
+    throw new Error(`ports ${UI_PORT} and/or ${BACKEND_PORT} are listening after the nohup launcher exited`);
   }
 
   const log = fs.readFileSync(LOG_PATH, 'utf8');
