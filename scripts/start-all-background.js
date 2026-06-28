@@ -256,9 +256,34 @@ async function main() {
   child.unref();
   fs.writeFileSync(PID_PATH, String(child.pid));
 
+  // If the launcher is interrupted while waiting for the daemon to become
+  // healthy, stop the partially-started child so it doesn't leak.
+  let startupInterrupted = false;
+  const interruptHandler = async () => {
+    if (startupInterrupted) return;
+    startupInterrupted = true;
+    console.error('\n[start:all:bg] interrupted during startup; stopping daemon...');
+    if (child.pid) {
+      await stopDaemon(child.pid);
+    }
+    try {
+      fs.unlinkSync(PID_PATH);
+    } catch {
+      // ignore
+    }
+    process.exit(130);
+  };
+  process.once('SIGINT', interruptHandler);
+  process.once('SIGTERM', interruptHandler);
+
   const healthUrl = `http://${UI_HOST}:${UI_PORT}/api/health`;
   try {
     const health = await waitForHealth(healthUrl, STARTUP_TIMEOUT_MS);
+    // Once the daemon is healthy, the launcher exits normally and the detached
+    // child is left running. Remove the signal handlers so they don't stop the
+    // daemon when this short-lived parent exits.
+    process.off('SIGINT', interruptHandler);
+    process.off('SIGTERM', interruptHandler);
     console.log(`[start:all:bg] daemon pid ${child.pid} is ready`);
     console.log(`[start:all:bg] UI  → http://${UI_HOST}:${UI_PORT}/`);
     console.log(`[start:all:bg] log → ${LOG_PATH}`);
