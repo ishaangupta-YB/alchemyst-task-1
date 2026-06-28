@@ -29,6 +29,9 @@ if (
     '[start:all] This is a foreground launcher. Run it in a terminal so Ctrl+C can stop it.',
   );
   console.error(
+    '[start:all] Do not background it with setsid, nohup, or shell redirects (> log 2>&1 &).',
+  );
+  console.error(
     '[start:all] For background / headless operation, use: npm run start:all:bg',
   );
   console.error(
