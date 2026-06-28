@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   contextIds,
   diffAtIndex,
+  getChildren,
   snapshotsForContextId,
   type ContextHistory,
   type DiffNode,
@@ -31,8 +32,14 @@ export default function ContextPanel({ history }: ContextPanelProps): JSX.Elemen
     if (!selectedId || !ids.includes(selectedId)) {
       const nextId = ids[0] ?? null;
       setSelectedId(nextId);
+      if (nextId) {
+        const snaps = snapshotsForContextId(history, nextId);
+        setSelectedIndex(Math.max(0, snaps.length - 1));
+      } else {
+        setSelectedIndex(0);
+      }
     }
-  }, [ids, selectedId]);
+  }, [ids, selectedId, history]);
 
   // Snap to the latest snapshot when the selected context grows.
   const snapshots = selectedId ? snapshotsForContextId(history, selectedId) : [];
@@ -266,7 +273,8 @@ function DiffNodeView({
   onToggle: (key: string) => void;
 }): JSX.Element {
   const nodePath = path ? `${path}.${node.key}` : node.key || 'root';
-  const isExpandable = node.children.length > 0;
+  const children = useMemo(() => getChildren(node), [node]);
+  const isExpandable = children.length > 0;
   const isExpanded = expanded.has(nodePath);
 
   const preview = isExpandable
@@ -312,7 +320,7 @@ function DiffNodeView({
 
       {isExpandable && isExpanded && (
         <div>
-          {node.children.map((child) => (
+          {children.map((child) => (
             <DiffNodeView
               key={child.key}
               node={child}

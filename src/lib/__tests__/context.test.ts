@@ -4,6 +4,7 @@ import {
   diffAtIndex,
   diffJson,
   emptyContextHistory,
+  getChildren,
   type JsonValue,
 } from '../context';
 import { MessageType } from '../protocol';
@@ -38,7 +39,7 @@ describe('diffJson', () => {
   it('reports unchanged for identical primitives', () => {
     const diff = diffJson(5, 5);
     expect(diff.op).toBe('unchanged');
-    expect(diff.children).toEqual([]);
+    expect(getChildren(diff)).toEqual([]);
   });
 
   it('reports added for a root value when old is empty-ish', () => {
@@ -53,7 +54,7 @@ describe('diffJson', () => {
   it('reports removed keys', () => {
     const diff = diffJson({ a: 1, b: 2 }, { a: 1 });
     expect(diff.op).toBe('modified');
-    const bNode = diff.children.find((child) => child.key === 'b');
+    const bNode = getChildren(diff).find((child) => child.key === 'b');
     expect(bNode?.op).toBe('removed');
     expect(bNode?.oldValue).toBe(2);
   });
@@ -61,7 +62,7 @@ describe('diffJson', () => {
   it('reports added keys', () => {
     const diff = diffJson({ a: 1 }, { a: 1, b: 2 });
     expect(diff.op).toBe('modified');
-    const bNode = diff.children.find((child) => child.key === 'b');
+    const bNode = getChildren(diff).find((child) => child.key === 'b');
     expect(bNode?.op).toBe('added');
     expect(bNode?.newValue).toBe(2);
   });
@@ -69,7 +70,7 @@ describe('diffJson', () => {
   it('reports changed values', () => {
     const diff = diffJson({ a: 1 }, { a: 2 });
     expect(diff.op).toBe('modified');
-    const aNode = diff.children.find((child) => child.key === 'a');
+    const aNode = getChildren(diff).find((child) => child.key === 'a');
     expect(aNode?.op).toBe('modified');
     expect(aNode?.oldValue).toBe(1);
     expect(aNode?.newValue).toBe(2);
@@ -81,9 +82,9 @@ describe('diffJson', () => {
       { user: { name: 'Ada', age: 31 } },
     );
     expect(diff.op).toBe('modified');
-    const userNode = diff.children.find((child) => child.key === 'user');
+    const userNode = getChildren(diff).find((child) => child.key === 'user');
     expect(userNode?.op).toBe('modified');
-    const ageNode = userNode?.children.find((child) => child.key === 'age');
+    const ageNode = (userNode ? getChildren(userNode) : []).find((child) => child.key === 'age');
     expect(ageNode?.op).toBe('modified');
     expect(ageNode?.oldValue).toBe(30);
     expect(ageNode?.newValue).toBe(31);
@@ -92,7 +93,7 @@ describe('diffJson', () => {
   it('treats differing arrays as modified leaves', () => {
     const diff = diffJson([1, 2], [1, 2, 3]);
     expect(diff.op).toBe('modified');
-    expect(diff.children).toEqual([]);
+    expect(getChildren(diff)).toEqual([]);
     expect(diff.oldValue).toEqual([1, 2]);
     expect(diff.newValue).toEqual([1, 2, 3]);
   });
@@ -198,8 +199,8 @@ describe('diffAtIndex', () => {
     );
     const diff = diffAtIndex(history, 'ctx_01', 1);
     expect(diff?.op).toBe('modified');
-    const pagesNode = diff?.children.find((child) => child.key === 'pages');
-    const sectionsNode = diff?.children.find((child) => child.key === 'sections');
+    const pagesNode = (diff ? getChildren(diff) : []).find((child) => child.key === 'pages');
+    const sectionsNode = (diff ? getChildren(diff) : []).find((child) => child.key === 'sections');
     expect(pagesNode?.op).toBe('added');
     expect(sectionsNode?.op).toBe('modified');
   });
@@ -207,7 +208,7 @@ describe('diffAtIndex', () => {
   it('diffs objects with no shared keys as all added/removed', () => {
     const diff = diffJson({ a: 1, b: 2 }, { c: 3, d: 4 });
     expect(diff.op).toBe('modified');
-    expect(diff.children.map((child) => [child.key, child.op])).toEqual([
+    expect(getChildren(diff).map((child) => [child.key, child.op])).toEqual([
       ['a', 'removed'],
       ['b', 'removed'],
       ['c', 'added'],
@@ -217,11 +218,11 @@ describe('diffAtIndex', () => {
 
   it('reports type changes as modified leaves', () => {
     const diff = diffJson({ value: 1 }, { value: '1' });
-    const valueNode = diff.children.find((child) => child.key === 'value');
+    const valueNode = getChildren(diff).find((child) => child.key === 'value');
     expect(valueNode?.op).toBe('modified');
     expect(valueNode?.oldValue).toBe(1);
     expect(valueNode?.newValue).toBe('1');
-    expect(valueNode?.children).toEqual([]);
+    expect((valueNode ? getChildren(valueNode) : [])).toEqual([]);
   });
 
   it('handles empty objects and arrays', () => {
@@ -237,11 +238,11 @@ describe('diffAtIndex', () => {
       { user: { name: 'Ada', age: 36 }, org: 'Alchemyst' },
     );
     expect(diff.op).toBe('modified');
-    const orgNode = diff.children.find((child) => child.key === 'org');
+    const orgNode = getChildren(diff).find((child) => child.key === 'org');
     expect(orgNode?.op).toBe('added');
 
-    const userNode = diff.children.find((child) => child.key === 'user');
-    const ageNode = userNode?.children.find((child) => child.key === 'age');
+    const userNode = getChildren(diff).find((child) => child.key === 'user');
+    const ageNode = (userNode ? getChildren(userNode) : []).find((child) => child.key === 'age');
     expect(ageNode?.op).toBe('added');
   });
 
@@ -251,9 +252,9 @@ describe('diffAtIndex', () => {
       { a: { deep: { value: 1 } }, b: 3 },
     );
     expect(diff.op).toBe('modified');
-    const aNode = diff.children.find((child) => child.key === 'a');
+    const aNode = getChildren(diff).find((child) => child.key === 'a');
     expect(aNode?.op).toBe('unchanged');
-    const bNode = diff.children.find((child) => child.key === 'b');
+    const bNode = getChildren(diff).find((child) => child.key === 'b');
     expect(bNode?.op).toBe('modified');
   });
 

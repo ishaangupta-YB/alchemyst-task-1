@@ -9,9 +9,13 @@
 const { spawn } = require('child_process');
 const net = require('net');
 const http = require('http');
+const {
+  BACKEND_PORT,
+  UI_PORT,
+  AGENT_WS_URL,
+  AGENT_HEALTH_URL,
+} = require('./port-config');
 
-const BACKEND_PORT = 4747;
-const UI_PORT = process.env.PORT || '3000';
 const UI_HOST = process.env.HOST || 'localhost';
 const UI_HEALTH_URL = `http://${UI_HOST}:${UI_PORT}/api/health`;
 
@@ -55,7 +59,7 @@ function waitForPort(port, timeoutMs = 30000) {
         if (Date.now() - start > timeoutMs) {
           reject(new Error(`Timed out waiting for port ${port}`));
         } else {
-          setTimeout(tryConnect, 300);
+          setTimeout(tryConnect, 100);
         }
       });
       socket.once('timeout', () => {
@@ -63,7 +67,7 @@ function waitForPort(port, timeoutMs = 30000) {
         if (Date.now() - start > timeoutMs) {
           reject(new Error(`Timed out waiting for port ${port}`));
         } else {
-          setTimeout(tryConnect, 300);
+          setTimeout(tryConnect, 100);
         }
       });
       socket.connect(port, '127.0.0.1');
@@ -106,7 +110,7 @@ function waitForHealth(url, timeoutMs = 120000) {
         reject(new Error(`Timed out waiting for ${url} to report a reachable backend`));
         return;
       }
-      setTimeout(check, 500);
+      setTimeout(check, 200);
     };
     check();
   });
@@ -127,7 +131,7 @@ function start(name, command, args, options) {
   return child;
 }
 
-const backend = start('backend', 'npm', ['run', 'start:backend'], {
+const backend = start('backend', 'npm', ['run', 'start:backend', '--', '--port', String(BACKEND_PORT)], {
   cwd: process.cwd(),
 });
 
@@ -207,6 +211,12 @@ waitForPort(BACKEND_PORT)
     console.log(`[start:all] backend is listening on port ${BACKEND_PORT}`);
     frontend = start('frontend', 'npm', ['run', 'start'], {
       cwd: process.cwd(),
+      env: {
+        ...process.env,
+        PORT: String(UI_PORT),
+        AGENT_WS_URL,
+        AGENT_HEALTH_URL,
+      },
     });
 
     frontend.on('exit', (code, signal) => {

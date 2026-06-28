@@ -17,10 +17,9 @@ const http = require('http');
 const path = require('path');
 const WebSocket = require('ws');
 const { isProductionBuildFresh, getGitHead } = require('./build-id');
+const { BACKEND_PORT, UI_PORT } = require('./port-config');
 
 const ROOT = process.cwd();
-const BACKEND_PORT = 4747;
-const UI_PORT = process.env.PORT || '3000';
 const UI_HOST = process.env.HOST || 'localhost';
 const UI_HEALTH_URL = `http://${UI_HOST}:${UI_PORT}/api/health`;
 const WS_URL = `ws://${UI_HOST}:${UI_PORT}/ws`;
@@ -62,7 +61,7 @@ function waitForPort(port, timeoutMs = 30_000) {
           reject(new Error(`Timed out waiting for port ${port}`));
           return;
         }
-        setTimeout(tryConnect, 300);
+        setTimeout(tryConnect, 100);
       });
       socket.once('timeout', () => {
         socket.destroy();
@@ -70,7 +69,7 @@ function waitForPort(port, timeoutMs = 30_000) {
           reject(new Error(`Timed out waiting for port ${port}`));
           return;
         }
-        setTimeout(tryConnect, 300);
+        setTimeout(tryConnect, 100);
       });
       socket.connect(port, '127.0.0.1');
     };
@@ -112,7 +111,7 @@ function waitForHealth(url, timeoutMs = 120_000) {
         reject(new Error(`Timed out waiting for ${url} to report a reachable backend`));
         return;
       }
-      setTimeout(check, 500);
+      setTimeout(check, 200);
     };
     check();
   });
@@ -222,9 +221,9 @@ async function assertPortsFreeAfterShutdown() {
     const backendListening = await isPortListening(BACKEND_PORT);
     const uiListening = await isPortListening(UI_PORT);
     if (!backendListening && !uiListening) return;
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error('Ports 3000 and/or 4747 are still listening after shutdown');
+  throw new Error(`Ports ${UI_PORT} and/or ${BACKEND_PORT} are still listening after shutdown`);
 }
 
 function assertBuildIdFresh(health) {

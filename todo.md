@@ -50,9 +50,9 @@
 - [x] Track outstanding tool-call count so `tool_call_pending` returns to streaming/connected correctly
 - [x] Per-message-type protocol validation
 - [x] Stop recording duplicate/out-of-order server events in the visible timeline
-- [ ] Lazy context diff children for large payloads (left for human triage)
+- [x] Lazy context diff children for large payloads
 - [x] Close state transition when no socket exists
 - [x] Auto-scroll only when user is near bottom
-- [ ] Remove dead `eventForServerMessage` placeholder helpers (left for human triage)
-- [ ] Fix `ContextPanel` scrubber index reset (left for human triage)
+- [x] Remove dead `eventForServerMessage` placeholder helpers
+- [x] Fix `ContextPanel` scrubber index reset to the latest snapshot when the selected context changes
 - [x] Type `StatusBadge` with `ControllerStatus` exhaustively

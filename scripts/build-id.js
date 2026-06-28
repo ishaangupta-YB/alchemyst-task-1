@@ -40,6 +40,11 @@ function getGitHead(cwd = process.cwd()) {
   }
 }
 
+/**
+ * @param {string} sha
+ * @param {string} [cwd]
+ * @returns {boolean}
+ */
 function isValidCommit(sha, cwd = process.cwd()) {
   try {
     execFileSync('git', ['cat-file', '-t', sha], {
@@ -53,6 +58,12 @@ function isValidCommit(sha, cwd = process.cwd()) {
   }
 }
 
+/**
+ * @param {string} buildId
+ * @param {string} head
+ * @param {string} [cwd]
+ * @returns {boolean}
+ */
 function isAncestor(buildId, head, cwd = process.cwd()) {
   if (buildId === head) return true;
   try {
@@ -67,6 +78,12 @@ function isAncestor(buildId, head, cwd = process.cwd()) {
   }
 }
 
+/**
+ * @param {string} buildId
+ * @param {string} head
+ * @param {string} [cwd]
+ * @returns {boolean}
+ */
 function hasSourceChangedSince(buildId, head, cwd = process.cwd()) {
   try {
     execFileSync(

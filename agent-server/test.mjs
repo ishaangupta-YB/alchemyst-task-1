@@ -2,8 +2,11 @@
 // Tests: connection, USER_MESSAGE, TOKEN streaming, TOOL_CALL/ACK/RESULT, PING/PONG, RESUME
 
 import WebSocket from "ws";
+import path from "path";
+import { fileURLToPath } from "url";
 
-const PORT = 4748;
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = parseInt(process.env.AGENT_SERVER_TEST_PORT || '4748', 10);
 const WS_URL = `ws://localhost:${PORT}/ws`;
 const HTTP_URL = `http://localhost:${PORT}`;
 
@@ -51,6 +54,20 @@ async function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+async function waitForServerReady(timeoutMs = 10000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(`${HTTP_URL}/health`);
+      if (res.ok) return;
+    } catch {
+      // server not ready yet
+    }
+    await sleep(100);
+  }
+  throw new Error(`agent-server did not become ready within ${timeoutMs}ms`);
+}
+
 async function testNormalFlow() {
   console.log("\n── Test 1: Normal flow (greeting) ──");
   const ws = await connect();
@@ -89,7 +106,7 @@ async function testNormalFlow() {
   assert(text.includes("Alchemyst Agent"), `Streamed text contains expected content: "${text.slice(0, 50)}..."`);
 
   ws.close();
-  await sleep(200);
+  await sleep(100);
 }
 
 async function testToolCallFlow() {
@@ -119,7 +136,7 @@ async function testToolCallFlow() {
       if (msg.type === "STREAM_END") {
         streamEnded = true;
         clearTimeout(timer);
-        setTimeout(resolve, 500);
+        setTimeout(resolve, 200);
       }
 
       // Respond to PINGs
@@ -145,7 +162,7 @@ async function testToolCallFlow() {
   assert(streamEnded, "Stream ended properly");
 
   ws.close();
-  await sleep(200);
+  await sleep(100);
 }
 
 async function testMultiToolFlow() {
@@ -169,7 +186,7 @@ async function testMultiToolFlow() {
       }
       if (msg.type === "STREAM_END") {
         clearTimeout(timer);
-        setTimeout(resolve, 500);
+        setTimeout(resolve, 200);
       }
     });
   });
@@ -183,7 +200,7 @@ async function testMultiToolFlow() {
   assert(toolResults.length === 2, `Got exactly 2 TOOL_RESULT(s): ${toolResults.length}`);
 
   ws.close();
-  await sleep(200);
+  await sleep(100);
 }
 
 async function testPingPong() {
@@ -208,7 +225,7 @@ async function testPingPong() {
         // Send PONG
         ws.send(JSON.stringify({ type: "PONG", echo: msg.challenge }));
         clearTimeout(timer);
-        setTimeout(resolve, 500);
+        setTimeout(resolve, 200);
       }
     });
   });
@@ -223,7 +240,7 @@ async function testPingPong() {
   assert(pongEntries.length >= 1, `Log shows ${pongEntries.length} successful PONG(s)`);
 
   ws.close();
-  await sleep(200);
+  await sleep(100);
 }
 
 async function testResume() {
@@ -281,7 +298,7 @@ async function testResume() {
   assert(resumeEntries.length >= 1, `Log shows ${resumeEntries.length} RESUME event(s)`);
 
   ws2.close();
-  await sleep(200);
+  await sleep(100);
 }
 
 async function testToolAckLogging() {
@@ -308,7 +325,7 @@ async function testToolAckLogging() {
       }
       if (msg.type === "STREAM_END") {
         clearTimeout(timer);
-        setTimeout(resolve, 500);
+        setTimeout(resolve, 200);
       }
     });
   });
@@ -319,7 +336,7 @@ async function testToolAckLogging() {
   assert(ackEntries.length >= 1, `Log shows ${ackEntries.length} successful TOOL_ACK(s)`);
 
   ws.close();
-  await sleep(200);
+  await sleep(100);
 }
 
 async function testLargeContext() {
@@ -342,7 +359,7 @@ async function testLargeContext() {
       }
       if (msg.type === "STREAM_END") {
         clearTimeout(timer);
-        setTimeout(resolve, 500);
+        setTimeout(resolve, 200);
       }
     });
   });
@@ -361,7 +378,7 @@ async function testLargeContext() {
   }
 
   ws.close();
-  await sleep(200);
+  await sleep(100);
 }
 
 // ─── Run all tests ─────────────────────────────────────────
@@ -372,12 +389,12 @@ async function main() {
   // Start the server
   const { spawn } = await import("child_process");
   const server = spawn("node", ["dist/index.js", "--port", String(PORT)], {
-    cwd: "/home/claude/fullstack-assignment/agent-server",
+    cwd: __dirname,
     stdio: "pipe",
   });
 
   // Wait for server to be ready
-  await sleep(2000);
+  await waitForServerReady();
 
   try {
     await testNormalFlow();

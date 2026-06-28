@@ -1,5 +1,5 @@
 import { MessageType } from '../protocol';
-import type { ServerMessage, TokenMessage } from '../protocol';
+import type { ClientMessage, ServerMessage, TokenMessage } from '../protocol';
 import {
   appendTimelineEntry,
   filterTimelineEntries,
@@ -18,7 +18,7 @@ function serverEvent(seq: number, payload: ServerMessage): TraceEvent {
   };
 }
 
-function clientEvent(id: string, payload: TraceEvent['payload'] & { type: MessageType }): TraceEvent {
+function clientEvent(id: string, payload: ClientMessage): TraceEvent {
   return {
     direction: 'client',
     id,
@@ -134,9 +134,9 @@ describe('appendTimelineEntry', () => {
 
 describe('filterTimelineEntries', () => {
   const entries: TimelineEntry[] = [
-    { kind: 'token_batch', id: '1', streamId: 's1', startSeq: 1, endSeq: 1, count: 1, text: 'hello world', startTime: 1, endTime: 1 },
-    { kind: 'tool_call', id: '2', callId: 'tc1', streamId: 's1', seq: 2, toolName: 'lookup', args: { query: 'revenue' }, timestamp: 2 },
-    { kind: 'tool_result', id: '3', callId: 'tc1', streamId: 's1', seq: 3, result: { value: 42 }, timestamp: 3 },
+    { kind: 'token_batch', id: '1', streamId: 's1', startSeq: 1, endSeq: 1, count: 1, text: 'hello world', startTime: 1, endTime: 1, targetId: 't1' },
+    { kind: 'tool_call', id: '2', callId: 'tc1', streamId: 's1', seq: 2, toolName: 'lookup', args: { query: 'revenue' }, timestamp: 2, targetId: 'tc1' },
+    { kind: 'tool_result', id: '3', callId: 'tc1', streamId: 's1', seq: 3, result: { value: 42 }, timestamp: 3, targetId: 'tc1' },
     { kind: 'ping', id: '4', seq: 4, challenge: 'abc', timestamp: 4 },
   ];
 
@@ -185,6 +185,7 @@ describe('groupCallsById', () => {
         toolName: 'lookup',
         args: {},
         timestamp: 1,
+        targetId: 'tc1',
       },
       { kind: 'tool_ack', id: '2', callId: 'tc1', timestamp: 2 },
       {
@@ -195,6 +196,7 @@ describe('groupCallsById', () => {
         seq: 3,
         result: { value: 1 },
         timestamp: 3,
+        targetId: 'tc1',
       },
     ];
 

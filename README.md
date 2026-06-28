@@ -121,12 +121,23 @@ The console first checks `/api/health`, then auto-connects to `/ws` only when th
 
      The UI server listens on all interfaces (IPv4 and IPv6) by default so it works with any SSH tunnel target. To make it listen on a specific interface, set `HOST` before starting:
 
-    ```bash
-    HOST=127.0.0.1 npm run start   # only accept IPv4 loopback connections
-    HOST=::1 npm run start          # only accept IPv6 loopback connections
-    ```
+     ```bash
+     HOST=127.0.0.1 npm run start   # only accept IPv4 loopback connections
+     HOST=::1 npm run start          # only accept IPv6 loopback connections
+     ```
 
-   To make the browser connect to a different WebSocket URL directly instead of using the proxy, set `NEXT_PUBLIC_AGENT_WS_URL` before building:
+     To run the stack on non-default ports, set `PORT`, `AGENT_SERVER_PORT`, and `AGENT_SERVER_INTEGRATION_PORT`:
+
+     ```bash
+     PORT=3001 AGENT_SERVER_PORT=4750 npm run start:all
+     PORT=3001 AGENT_SERVER_PORT=4750 AGENT_SERVER_INTEGRATION_PORT=4749 npm run test:all
+     ```
+
+      All launchers, smoke tests, cleanup scripts, and the agent-server integration tests read these variables. `server.js` and the mock backend also fall back to `AGENT_SERVER_PORT` when `AGENT_WS_URL` or `--port` are not provided.
+
+      For verification runs, `npm run test:all` uses faster mock-backend timing overrides (`AGENT_SERVER_HEARTBEAT_INTERVAL_MS`, `AGENT_SERVER_PONG_TIMEOUT_MS`, `AGENT_SERVER_TOKEN_DELAY_MS`, `AGENT_SERVER_TOOL_EXEC_DELAY_MS`, `AGENT_SERVER_TOOL_RESUME_DELAY_MS`) so the full suite completes within the default shell timeout without changing production defaults.
+
+    To make the browser connect to a different WebSocket URL directly instead of using the proxy, set `NEXT_PUBLIC_AGENT_WS_URL` before building:
 
    ```bash
    NEXT_PUBLIC_AGENT_WS_URL=ws://localhost:4747/ws npm run build
@@ -173,7 +184,10 @@ src/
 
 ```bash
 npm test             # Jest unit tests for buffer, connection, stream, timeline, context, controller
-npm run build        # Strict TypeScript build
+npm run typecheck    # Project-wide TypeScript type check (src + scripts + tests)
+npm run build:backend        # Strict TypeScript build of the mock agent server
+npm run test:agent-server    # Mock backend integration tests (connect, stream, tool calls, heartbeat, RESUME, large context)
+npm run build        # Strict TypeScript/production build of the Next.js UI
 npm run test:smoke           # End-to-end: starts backend + UI in the foreground, proxies a USER_MESSAGE via /ws, then shuts both down cleanly
 npm run test:daemon          # End-to-end: starts/stops the background daemon and verifies no leaked ports or pidfile
 npm run test:stuck-recovery  # Regression: seeds the legacy `setsid` pid/log files and verifies start:all:bg cleans them up

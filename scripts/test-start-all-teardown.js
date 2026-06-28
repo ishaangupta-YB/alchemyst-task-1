@@ -11,6 +11,7 @@ const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
+const { BACKEND_PORT, UI_PORT } = require('./port-config');
 
 const ROOT = process.cwd();
 const LOG_PATH = '/tmp/start-all-teardown.log';
@@ -37,8 +38,8 @@ function isPortListening(port, timeoutMs = 1000) {
 }
 
 async function ensurePortsFree() {
-  const backend = await isPortListening(4747);
-  const ui = await isPortListening(3000);
+  const backend = await isPortListening(BACKEND_PORT);
+  const ui = await isPortListening(UI_PORT);
   if (backend || ui) {
     throw new Error(`ports are already in use: backend=${backend} ui=${ui}`);
   }
@@ -65,7 +66,7 @@ async function waitForProcessExit(pid, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (!isProcessAlive(pid)) return true;
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 100));
   }
   return !isProcessAlive(pid);
 }
@@ -73,8 +74,8 @@ async function waitForProcessExit(pid, timeoutMs) {
 async function waitForPortsFree(timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (!(await isPortListening(4747)) && !(await isPortListening(3000))) return true;
-    await new Promise((r) => setTimeout(r, 300));
+    if (!(await isPortListening(BACKEND_PORT)) && !(await isPortListening(UI_PORT))) return true;
+    await new Promise((r) => setTimeout(r, 100));
   }
   return false;
 }
@@ -113,7 +114,7 @@ function waitForHealth(url, timeoutMs) {
         reject(new Error(`Timed out waiting for ${url} to report a reachable backend`));
         return;
       }
-      setTimeout(check, 500);
+      setTimeout(check, 200);
     };
     check();
   });
@@ -170,15 +171,15 @@ async function main() {
   fs.writeFileSync(PID_PATH, String(child.pid));
 
   try {
-    const health = await waitForHealth('http://localhost:3000/api/health', HEALTH_TIMEOUT_MS);
+    const health = await waitForHealth(`http://localhost:${UI_PORT}/api/health`, HEALTH_TIMEOUT_MS);
     console.log('[start-all-teardown] UI is ready:', JSON.stringify(health));
   } catch (err) {
     throw new Error(`stack did not become healthy: ${err.message}`);
   }
 
-  const backendPid = await pidOnPort(4747);
+  const backendPid = await pidOnPort(BACKEND_PORT);
   if (!backendPid) {
-    throw new Error('could not find backend listener on port 4747');
+    throw new Error(`could not find backend listener on port ${BACKEND_PORT}`);
   }
 
   console.log(`[start-all-teardown] killing backend ${backendPid} to simulate a crash`);
@@ -198,7 +199,7 @@ async function main() {
   console.log('[start-all-teardown] waiting for ports to clear');
   const portsFree = await waitForPortsFree(PORTS_FREE_TIMEOUT_MS);
   if (!portsFree) {
-    throw new Error('ports 3000 and/or 4747 are still listening after launcher exited');
+    throw new Error(`ports ${UI_PORT} and/or ${BACKEND_PORT} are still listening after launcher exited`);
   }
 
   removeIfExists(LOG_PATH);
@@ -220,8 +221,8 @@ main().catch((err) => {
     // ignore
   }
   try {
-    execFile('fuser', ['-k', '3000/tcp'], () => {});
-    execFile('fuser', ['-k', '4747/tcp'], () => {});
+    execFile('fuser', ['-k', `${UI_PORT}/tcp`], () => {});
+    execFile('fuser', ['-k', `${BACKEND_PORT}/tcp`], () => {});
   } catch {
     // ignore
   }

@@ -9,7 +9,7 @@ export type JsonArray = JsonValue[];
 export type JsonObject = { readonly [key: string]: JsonValue };
 export type JsonValue = JsonPrimitive | JsonObject | JsonArray;
 
-export function isObject(value: JsonValue): value is JsonObject {
+export function isObject(value: JsonValue | undefined): value is JsonObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
@@ -42,8 +42,11 @@ export function deepEqual(a: JsonValue, b: JsonValue): boolean {
  * - `op`: how this node changed between the old and new snapshot.
  * - `oldValue` / `newValue`: populated for leaf changes and for object/array
  *   parents so the UI can show a preview even when collapsed.
- * - `children`: populated when the underlying value is an object, so nested
- *   changes can be expanded lazily. Arrays are treated as opaque leaves.
+ *
+ * Children are no longer pre-computed. The UI expands a node lazily through
+ * `getChildren(node)`, which derives child nodes from `oldValue`/`newValue`
+ * and `op` on demand. This keeps the initial diff computation cheap for
+ * large 500KB+ snapshots while preserving the same rendering semantics.
  */
 export type DiffOp = 'unchanged' | 'added' | 'removed' | 'modified';
 
@@ -52,40 +55,54 @@ export type DiffNode = {
   op: DiffOp;
   oldValue?: JsonValue;
   newValue?: JsonValue;
-  children: DiffNode[];
 };
-
-function valueChildren(parentKey: string, value: JsonValue, op: DiffOp): DiffNode[] {
-  if (!isObject(value)) {
-    return [];
-  }
-  return Object.keys(value)
-    .sort()
-    .map((key) => buildValueNode(key, value[key] as JsonValue, op));
-}
 
 function buildValueNode(key: string, value: JsonValue, op: DiffOp): DiffNode {
   return {
     key,
     op,
     ...(op === 'removed' ? { oldValue: value } : { newValue: value }),
-    children: valueChildren(key, value, op),
   };
 }
 
 /**
- * Compute a recursive diff between two JSON values.
+ * Lazily compute the child diff nodes for an expandable object node.
  *
- * Objects are walked key-by-key so added/removed/changed keys are reported
- * individually. Arrays are treated as opaque scalar values: if they differ,
- * the whole array is reported as modified. This avoids the index-shift
- * ambiguity that makes array diffs expensive and often confusing.
+ * Arrays remain opaque leaves, matching the diff policy in `diffJson`.
  */
-export function diffJson(oldValue: JsonValue, newValue: JsonValue, key = ''): DiffNode {
-  if (deepEqual(oldValue, newValue)) {
-    return buildValueNode(key, newValue, 'unchanged');
+export function getChildren(node: DiffNode): DiffNode[] {
+  const { op, oldValue, newValue } = node;
+
+  if (op === 'added') {
+    if (isObject(newValue)) {
+      return Object.keys(newValue)
+        .sort()
+        .map((childKey) => buildValueNode(childKey, newValue[childKey] as JsonValue, 'added'));
+    }
+    return [];
   }
 
+  if (op === 'removed') {
+    if (isObject(oldValue)) {
+      return Object.keys(oldValue)
+        .sort()
+        .map((childKey) => buildValueNode(childKey, oldValue[childKey] as JsonValue, 'removed'));
+    }
+    return [];
+  }
+
+  if (op === 'unchanged') {
+    const value = newValue ?? oldValue;
+    if (isObject(value)) {
+      return Object.keys(value)
+        .sort()
+        .map((childKey) => buildValueNode(childKey, value[childKey] as JsonValue, 'unchanged'));
+    }
+    return [];
+  }
+
+  // modified: descend into both objects key-by-key. If the values are not both
+  // objects, there are no children (the node is a leaf change).
   if (isObject(oldValue) && isObject(newValue)) {
     const allKeys = Array.from(
       new Set([...Object.keys(oldValue), ...Object.keys(newValue)]),
@@ -111,13 +128,46 @@ export function diffJson(oldValue: JsonValue, newValue: JsonValue, key = ''): Di
       }
     }
 
-    const hasChange = children.some((child) => child.op !== 'unchanged');
+    return children;
+  }
+
+  return [];
+}
+
+/**
+ * Compute a recursive diff between two JSON values.
+ *
+ * Objects are walked key-by-key so added/removed/changed keys are reported
+ * individually. Arrays are treated as opaque scalar values: if they differ,
+ * the whole array is reported as modified. This avoids the index-shift
+ * ambiguity that makes array diffs expensive and often confusing.
+ */
+export function diffJson(oldValue: JsonValue, newValue: JsonValue, key = ''): DiffNode {
+  if (deepEqual(oldValue, newValue)) {
+    return buildValueNode(key, newValue, 'unchanged');
+  }
+
+  if (isObject(oldValue) && isObject(newValue)) {
+    // Only determine whether the object changed; the per-key diff is built
+    // lazily by `getChildren(node)` when the user expands the node.
+    const oldKeys = Object.keys(oldValue);
+    const newKeys = Object.keys(newValue);
+    let hasChange = oldKeys.length !== newKeys.length;
+
+    if (!hasChange) {
+      for (const objectKey of oldKeys) {
+        if (!deepEqual(oldValue[objectKey] as JsonValue, newValue[objectKey] as JsonValue)) {
+          hasChange = true;
+          break;
+        }
+      }
+    }
+
     return {
       key,
       op: hasChange ? 'modified' : 'unchanged',
       oldValue,
       newValue,
-      children,
     };
   }
 
@@ -126,7 +176,6 @@ export function diffJson(oldValue: JsonValue, newValue: JsonValue, key = ''): Di
     op: 'modified',
     oldValue,
     newValue,
-    children: [],
   };
 }
 

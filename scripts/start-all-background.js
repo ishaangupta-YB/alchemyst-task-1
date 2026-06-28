@@ -14,9 +14,10 @@ const http = require('http');
 const net = require('net');
 const path = require('path');
 
+const { BACKEND_PORT, UI_PORT } = require('./port-config');
+
 const ROOT = process.cwd();
 const UI_HOST = process.env.HOST || 'localhost';
-const UI_PORT = process.env.PORT || '3000';
 const LOG_PATH = process.env.START_ALL_LOG || '/tmp/agent-console-start-all.log';
 const PID_PATH = process.env.START_ALL_PID || '/tmp/agent-console-start-all.pid';
 const STARTUP_TIMEOUT_MS = Number(process.env.START_ALL_TIMEOUT_MS || '180000');
@@ -59,7 +60,7 @@ function waitForHealth(url, timeoutMs) {
         reject(new Error(`Timed out waiting for ${url} to report a reachable backend`));
         return;
       }
-      setTimeout(check, 500);
+      setTimeout(check, 200);
     };
     check();
   });
@@ -74,8 +75,8 @@ async function stopDaemon(pid) {
     }
     const deadline = Date.now() + 10000;
     const poll = async () => {
-      const b = await isPortListening(4747);
-      const u = await isPortListening(3000);
+    const b = await isPortListening(BACKEND_PORT);
+    const u = await isPortListening(UI_PORT);
       if (!b && !u) {
         resolve();
         return;
@@ -89,7 +90,7 @@ async function stopDaemon(pid) {
         resolve();
         return;
       }
-      setTimeout(poll, 300);
+      setTimeout(poll, 100);
     };
     poll();
   });
@@ -135,7 +136,7 @@ async function cleanupLegacyStuckDaemon() {
     );
     try {
       process.kill(-legacyPid, 'SIGTERM');
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, 300));
     } catch {
       // ignore
     }
@@ -169,7 +170,7 @@ function killListenersOnPort(port, signal = 'SIGTERM') {
 
 async function ensurePortsFree(timeoutMs = 15000) {
   const occupied = [];
-  for (const port of [4747, 3000]) {
+  for (const port of [BACKEND_PORT, UI_PORT]) {
     if (await isPortListening(port)) occupied.push(port);
   }
   if (occupied.length === 0) return;
@@ -186,7 +187,7 @@ async function ensurePortsFree(timeoutMs = 15000) {
       if (await isPortListening(port)) stillOccupied.push(port);
     }
     if (stillOccupied.length === 0) return;
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 100));
   }
 
   const stillOccupied = [];
@@ -234,6 +235,8 @@ async function main() {
     env: {
       ...process.env,
       START_ALL_ALLOW_NON_TTY: '1',
+      PORT: String(UI_PORT),
+      AGENT_SERVER_PORT: String(BACKEND_PORT),
     },
   });
 

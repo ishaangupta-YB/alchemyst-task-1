@@ -18,8 +18,6 @@
  * - error:           a permanent or terminal error occurred
  */
 
-import { MessageType } from './protocol';
-
 export enum ConnectionState {
   IDLE = 'idle',
   CONNECTING = 'connecting',
@@ -189,21 +187,4 @@ export function transition(
   }
 }
 
-/**
- * Reason about whether a given server message should advance the connection
- * state. The actual state transition still happens through `transition`.
- */
-export function eventForServerMessage(type: MessageType): ConnectionEvent | null {
-  switch (type) {
-    case MessageType.TOKEN:
-      return { type: ConnectionEventType.STREAM_START, streamId: '' };
-    case MessageType.TOOL_CALL:
-      return { type: ConnectionEventType.TOOL_CALL_RECEIVED, callId: '', streamId: '' };
-    case MessageType.TOOL_RESULT:
-      return { type: ConnectionEventType.TOOL_RESULT_RECEIVED, callId: '', streamId: '' };
-    case MessageType.STREAM_END:
-      return { type: ConnectionEventType.STREAM_END, streamId: '' };
-    default:
-      return null;
-  }
-}
+
