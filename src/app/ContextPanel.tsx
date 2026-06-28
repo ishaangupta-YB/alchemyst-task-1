@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   contextIds,
   diffAtIndex,
+  getChildren,
   snapshotsForContextId,
   type ContextHistory,
   type DiffNode,
@@ -272,7 +273,8 @@ function DiffNodeView({
   onToggle: (key: string) => void;
 }): JSX.Element {
   const nodePath = path ? `${path}.${node.key}` : node.key || 'root';
-  const isExpandable = node.children.length > 0;
+  const children = useMemo(() => getChildren(node), [node]);
+  const isExpandable = children.length > 0;
   const isExpanded = expanded.has(nodePath);
 
   const preview = isExpandable
@@ -318,7 +320,7 @@ function DiffNodeView({
 
       {isExpandable && isExpanded && (
         <div>
-          {node.children.map((child) => (
+          {children.map((child) => (
             <DiffNodeView
               key={child.key}
               node={child}

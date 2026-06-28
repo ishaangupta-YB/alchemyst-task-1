@@ -50,7 +50,7 @@
 - [x] Track outstanding tool-call count so `tool_call_pending` returns to streaming/connected correctly
 - [x] Per-message-type protocol validation
 - [x] Stop recording duplicate/out-of-order server events in the visible timeline
-- [ ] Lazy context diff children for large payloads (left for human triage)
+- [x] Lazy context diff children for large payloads
 - [x] Close state transition when no socket exists
 - [x] Auto-scroll only when user is near bottom
 - [x] Remove dead `eventForServerMessage` placeholder helpers

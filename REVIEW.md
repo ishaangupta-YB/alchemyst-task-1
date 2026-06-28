@@ -22,7 +22,7 @@ Severity legend:
 | HIGH | Fixed | `src/lib/connection.ts:110-114`, `src/lib/controller.ts:167-172` | `RESUME_ACK` is not a message type in the protocol, but the state machine and controller depend on a self-generated `RESUME_ACK` event to leave the `resuming` state. This fakes protocol compliance. | Transition out of `resuming` on the first replayed server message (or immediately after sending `RESUME` if no replay is available), and remove `RESUME_ACK` from the state machine. |
 | HIGH | Fixed | `src/lib/protocol.ts:117-127` | `isServerMessage` only checks `type` and integer `seq`. It does not validate the required fields for each message type (e.g., `TOKEN.text`, `TOOL_CALL.call_id`, `PING.challenge`). The rest of the code relies on those fields existing, so a malformed non-heartbeat message can corrupt stream/context state. | Add a per-message-type validator (switch on `type`) that checks all required fields and their primitive types. |
 | MED | Fixed | `src/lib/controller.ts:324-364` | Duplicate/out-of-order server messages are recorded in the trace timeline *before* the reorder buffer decides whether they are deliverable. This causes duplicate `PING`, `CONTEXT_SNAPSHOT`, etc. rows in the timeline during chaos mode. | Record the event only after the buffer confirms it is not a stale/duplicate. In-order messages are recorded immediately so their client response (e.g. PONG) appears after them in the trace; duplicates are ignored and out-of-order messages are only recorded once the contiguous gap closes. |
-| MED | Open – left for human triage | `src/lib/context.ts:58-74`, `src/lib/context.ts:84-131` | The diff engine eagerly builds the full recursive child array for every object node, even for collapsed subtrees. For the 500KB chaos-mode `CONTEXT_SNAPSHOT`, this creates and discards millions of diff nodes on every snapshot. | Build children lazily in the UI layer (e.g., a `getChildren(node)` helper) instead of pre-computing them in `diffJson`/`buildValueNode`. |
+| MED | Fixed | `src/lib/context.ts:58-74`, `src/lib/context.ts:84-131` | The diff engine eagerly builds the full recursive child array for every object node, even for collapsed subtrees. For the 500KB chaos-mode `CONTEXT_SNAPSHOT`, this creates and discards millions of diff nodes on every snapshot. | Build children lazily in the UI layer (e.g., a `getChildren(node)` helper) instead of pre-computing them in `diffJson`/`buildValueNode`. |
 | MED | Fixed | `src/lib/controller.ts:225-238` | `close()` sets `closingIntentionally = true` but only calls `socket?.close()`. If no socket exists, the state machine never transitions to `closed` and the UI stays in its previous state. | Transition the connection state to `CLOSED` directly in `close()` when there is no active socket. |
 | MED | Fixed | `src/app/AgentConsole.tsx:35-59` | The chat auto-scrolls on every snapshot change with `behavior: 'smooth'`. During chaos-mode bursts this fights user scrolling and can cause perceived jank/layout shift, especially when a `TOOL_CALL` card appears. | Track whether the user has scrolled up (more than 48px from the bottom). Only auto-scroll when they are near the bottom; reset the flag on send so a new user message still scrolls into view. |
 | LOW | Fixed | `src/lib/connection.ts:182-195` | `eventForServerMessage` returned placeholder `streamId`, `callId` strings which are never used by the controller. It was dead code and misleading. | Removed the unused function and its `MessageType` import from `connection.ts`. |
@@ -117,6 +117,18 @@ Severity legend:
   token stream. Sending a new message resets the flag so the conversation still
   scrolls into view.
 
+### Lazy context diff children fix
+
+- Replaced the eager `children: DiffNode[]` property in `src/lib/context.ts`
+  with a lazy `getChildren(node)` helper. `diffJson` now only determines whether
+  a value changed; the per-key child diff tree is built on demand when the UI
+  expands a node. This avoids allocating and discarding millions of `DiffNode`
+  objects for large, collapsed subtrees in chaos-mode `CONTEXT_SNAPSHOT`
+  payloads.
+- Updated `src/app/ContextPanel.tsx` to derive `children` via `getChildren(node)`
+  and memoize the result per node, preserving the existing expand/collapse UX.
+- Updated `src/lib/__tests__/context.test.ts` to exercise the lazy children API.
+
 ## Test gaps observed
 
 None remaining.
@@ -147,5 +159,5 @@ No new BLOCKER/HIGH issues were introduced; the remaining documented MED/LOW ite
 
 ## Completion status
 
-All **BLOCKER** and **HIGH** issues identified in this review have been fixed, regression tests have been added, the two previously observed controller test gaps are now covered, and `npm run build` + `npm test` remain green (117 tests passing). The dead `eventForServerMessage` helper has also been removed; the remaining **MED** issue (lazy context diff children) is still documented above for human triage.
+All **BLOCKER**, **HIGH**, and **MED** issues identified in this review have been fixed, regression tests have been added, the two previously observed controller test gaps are now covered, and `npm run build` + `npm test` remain green (131 tests passing). The dead `eventForServerMessage` helper has also been removed and context diff children are now built lazily.
 
