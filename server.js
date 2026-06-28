@@ -9,6 +9,7 @@ const { createServer } = require('http');
 const { parse } = require('url');
 const { readFileSync } = require('fs');
 const { join } = require('path');
+const { execSync } = require('child_process');
 const next = require('next');
 const WebSocket = require('ws');
 
@@ -62,6 +63,32 @@ function pingBackend(url) {
 app.prepare().then(async () => {
   const startupBackendReachable = await pingBackend(agentUrl);
   const buildId = getBuildId();
+
+  if (!dev) {
+    if (!buildId) {
+      console.error(
+        'FATAL: No production build found (.next/BUILD_ID is missing). ' +
+          'Run `npm run build` before `npm run start`, or use `npm run start:all`.',
+      );
+      process.exit(1);
+    }
+    try {
+      const head = execSync('git rev-parse HEAD', {
+        timeout: 5000,
+        stdio: ['pipe', 'pipe', 'ignore'],
+      })
+        .toString()
+        .trim();
+      if (head !== buildId && !head.startsWith(buildId) && !buildId.startsWith(head)) {
+        console.warn(
+          `⚠️  Production build id (${buildId}) does not match the current git HEAD (${head}). ` +
+            'The running bundle may be stale — run `npm run build` to rebuild.',
+        );
+      }
+    } catch {
+      // git not available; ignore and keep running
+    }
+  }
 
   const server = createServer(async (req, res) => {
     const parsedUrl = parse(req.url, true);
