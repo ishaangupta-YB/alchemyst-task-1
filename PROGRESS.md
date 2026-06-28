@@ -1,10 +1,11 @@
 # Progress — Agent Console
 
 ## Current phase
-Complete — senior review finished, all BLOCKER/HIGH/MED issues fixed, the mock agent-server integration tests are part of the full verification suite, ports are configurable, and the full `npm run test:all` suite now completes within a 120s default shell timeout.
+Complete — senior review finished, all BLOCKER/HIGH/MED issues fixed, the mock agent-server integration tests are part of the full verification suite, ports are configurable, and the full `npm run test:all` suite now completes within a 120s default shell timeout with per-step timing visible in the output.
 
 ## What changed this iteration
-- Resumed from branch `gnhf/you-got-stuck-at-las-114fd2` at current HEAD.
+- Resumed from branch `gnhf/you-got-stuck-at-las-114fd2` at current HEAD (36183d3 with verification timing improvements).
+- Added per-step and total-suite elapsed-time reporting to `scripts/test-all.js` so every verification step logs how long it takes and the final summary reports the total runtime.
 - Optimised the full verification suite so it reliably finishes in ~100–105s (down from ~150s) while keeping every check intact:
   - `scripts/test-all.js` now runs independent steps concurrently: `typecheck` + `build:backend`, then `test:agent-server` + `build`.
   - `scripts/test-all.js` sets fast mock-agent timing defaults for verification runs (`AGENT_SERVER_TOKEN_DELAY_MS=5`, `AGENT_SERVER_TOOL_EXEC_DELAY_MS=50`, `AGENT_SERVER_TOOL_RESUME_DELAY_MS=50`), preserving production defaults outside the suite.
@@ -23,9 +24,9 @@ Complete — senior review finished, all BLOCKER/HIGH/MED issues fixed, the mock
   - `npm test`: **131 passed**, 9 suites.
   - `npm run build:backend`: clean agent-server build.
   - `npm run build`: clean Next.js production build.
-  - `npm run test:all`: all verification steps passed in ~104s, including guard regressions, 131 Jest tests, type check, backend build, agent-server integration tests (30 passed), Next.js build, smoke, daemon, stuck-recovery, and teardown checks.
+  - `npm run test:all`: all verification steps passed in ~104s with per-step timing, including guard regressions, 131 Jest tests, type check, backend build, agent-server integration tests (30 passed), Next.js build, smoke, daemon, stuck-recovery, and teardown checks.
   - Ports 3000, 4747, and 4748 were verified free before and after the suite with no orphan background processes.
 - Confirmed `.AGENT_DONE` exists and the project remains in a green, shippable state.
 
 ## Next step
-None. The verification suite is now fast enough for the default shell timeout, fully self-validating, and no further engineering work is required.
+None. The verification suite is now fast enough for the default shell timeout, emits timing for every step and the total run, fully self-validating, and no further engineering work is required.

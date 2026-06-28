@@ -146,6 +146,17 @@ function cleanup() {
 }
 
 /**
+ * Format a duration in milliseconds as a human-readable string.
+ *
+ * @param {number} ms
+ * @returns {string}
+ */
+function formatDuration(ms) {
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+/**
  * Run a single verification step.
  *
  * @param {string} command
@@ -158,6 +169,7 @@ function runStep(command, args, label, options = {}) {
   return new Promise((resolve, reject) => {
     const { env = process.env, capture = false, stream = false } = options;
     const stdio = capture || stream ? 'pipe' : 'inherit';
+    const startedAt = Date.now();
     console.log(`[test:all] running: ${label} (timeout ${STEP_TIMEOUT_MS}ms)`);
 
     const child = spawn(command, args, {
@@ -184,31 +196,36 @@ function runStep(command, args, label, options = {}) {
     }
 
     const timer = setTimeout(() => {
+      const elapsed = Date.now() - startedAt;
       child.kill('SIGTERM');
-      reject(new Error(`${label} timed out after ${STEP_TIMEOUT_MS}ms`));
+      reject(new Error(`${label} timed out after ${formatDuration(STEP_TIMEOUT_MS)} (${formatDuration(elapsed)} elapsed)`));
     }, STEP_TIMEOUT_MS);
 
     child.on('exit', (code) => {
       clearTimeout(timer);
+      const elapsed = Date.now() - startedAt;
       if (code === 0) {
+        console.log(`[test:all] finished: ${label} in ${formatDuration(elapsed)}`);
         resolve({ stdout, stderr });
       } else {
         if (capture && !stream) {
           process.stdout.write(stdout);
           process.stderr.write(stderr);
         }
-        reject(new Error(`${label} exited with code ${code}`));
+        reject(new Error(`${label} exited with code ${code} after ${formatDuration(elapsed)}`));
       }
     });
 
     child.on('error', (err) => {
       clearTimeout(timer);
-      reject(new Error(`${label} failed to start: ${err.message}`));
+      const elapsed = Date.now() - startedAt;
+      reject(new Error(`${label} failed to start after ${formatDuration(elapsed)}: ${err.message}`));
     });
   });
 }
 
 async function main() {
+  const suiteStartedAt = Date.now();
   let failedStep = null;
   let exitCode = 0;
 
@@ -274,10 +291,11 @@ async function main() {
   cleanup();
   await assertPortsFree();
 
+  const totalElapsed = Date.now() - suiteStartedAt;
   if (failedStep) {
-    console.error(`\n[test:all] FAIL: ${failedStep}`);
+    console.error(`\n[test:all] FAIL: ${failedStep} (total elapsed ${formatDuration(totalElapsed)})`);
   } else {
-    console.log('\n[test:all] PASS: all verification steps completed successfully');
+    console.log(`\n[test:all] PASS: all verification steps completed successfully in ${formatDuration(totalElapsed)}`);
   }
 
   return exitCode;
