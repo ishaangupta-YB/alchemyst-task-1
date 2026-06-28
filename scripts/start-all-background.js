@@ -226,6 +226,10 @@ async function main() {
     cwd: ROOT,
     detached: true,
     stdio: ['ignore', out, out],
+    env: {
+      ...process.env,
+      START_ALL_ALLOW_NON_TTY: '1',
+    },
   });
 
   if (!child.pid) {

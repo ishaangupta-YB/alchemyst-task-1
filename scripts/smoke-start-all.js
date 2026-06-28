@@ -266,6 +266,10 @@ async function main() {
     cwd: ROOT,
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
+    env: {
+      ...process.env,
+      START_ALL_ALLOW_NON_TTY: '1',
+    },
   });
   child.stdout.pipe(log, { end: false });
   child.stderr.pipe(log, { end: false });

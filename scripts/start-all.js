@@ -15,6 +15,28 @@ const UI_PORT = process.env.PORT || '3000';
 const UI_HOST = process.env.HOST || 'localhost';
 const UI_HEALTH_URL = `http://${UI_HOST}:${UI_PORT}/api/health`;
 
+// The previous stuck iteration ran `setsid bash -c 'npm run start:all ...'`
+// without a TTY, which caused the orchestrator to hang while waiting for the
+// foreground launcher to exit. The foreground launcher must either be run
+// interactively or explicitly opted in via START_ALL_ALLOW_NON_TTY.
+if (
+  !process.stdin.isTTY &&
+  !process.stdout.isTTY &&
+  !process.stderr.isTTY &&
+  process.env.START_ALL_ALLOW_NON_TTY !== '1'
+) {
+  console.error(
+    '[start:all] This is a foreground launcher. Run it in a terminal so Ctrl+C can stop it.',
+  );
+  console.error(
+    '[start:all] For background / headless operation, use: npm run start:all:bg',
+  );
+  console.error(
+    '[start:all] To run without a TTY anyway, set START_ALL_ALLOW_NON_TTY=1.',
+  );
+  process.exit(1);
+}
+
 function waitForPort(port, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     const start = Date.now();
