@@ -12,7 +12,7 @@ const http = require('http');
 
 const BACKEND_PORT = 4747;
 const UI_PORT = process.env.PORT || '3000';
-const UI_HOST = process.env.HOST || '127.0.0.1';
+const UI_HOST = process.env.HOST || 'localhost';
 const UI_HEALTH_URL = `http://${UI_HOST}:${UI_PORT}/api/health`;
 
 function waitForPort(port, timeoutMs = 30000) {
