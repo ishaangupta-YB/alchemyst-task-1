@@ -16,6 +16,8 @@ export default function AgentConsole(): JSX.Element {
   const [timelineOpen, setTimelineOpen] = useState(true);
   const [backendReachable, setBackendReachable] = useState<boolean | null>(null);
   const [backendMessage, setBackendMessage] = useState<string>('');
+  const [buildId, setBuildId] = useState<string>('');
+  const [agentUrl, setAgentUrl] = useState<string>('');
   const healthIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const isUserScrolledUpRef = useRef(false);
@@ -40,12 +42,16 @@ export default function AgentConsole(): JSX.Element {
             ? ''
             : 'Agent backend is not reachable. Start it with `npm run start:backend` (or make sure ws://localhost:4747/ws is available).',
         );
+        setBuildId(typeof data.buildId === 'string' ? data.buildId : '');
+        setAgentUrl(typeof data.agentUrl === 'string' ? data.agentUrl : '');
       } catch (err) {
         if (cancelled) return;
         setBackendReachable(false);
         setBackendMessage(
           'Unable to reach the console health endpoint. Is the UI server running on port 3000?',
         );
+        setBuildId('');
+        setAgentUrl('');
       }
     }
 
@@ -151,7 +157,26 @@ export default function AgentConsole(): JSX.Element {
           }}
         >
           <h1 style={{ margin: 0, fontSize: '1.25rem' }}>Agent Console</h1>
-          <StatusBadge status={snapshot.status} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <StatusBadge status={snapshot.status} />
+            {snapshot.status === 'error' && (
+              <button
+                type="button"
+                onClick={connect}
+                style={{
+                  padding: '0.375rem 0.75rem',
+                  border: '1px solid #dc2626',
+                  borderRadius: '0.375rem',
+                  background: '#fff',
+                  color: '#dc2626',
+                  cursor: 'pointer',
+                  fontSize: '0.875rem',
+                }}
+              >
+                Reconnect
+              </button>
+            )}
+          </div>
         </header>
 
         <div
@@ -211,6 +236,26 @@ export default function AgentConsole(): JSX.Element {
             Send
           </button>
         </form>
+        <footer
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+            padding: '0.5rem 0.75rem',
+            border: '1px solid #e5e7eb',
+            borderRadius: '0.5rem',
+            fontSize: '0.75rem',
+            color: '#6b7280',
+          }}
+        >
+          <span data-testid="agent-url">
+            {agentUrl ? `Agent backend: ${agentUrl}` : 'Agent backend: unknown'}
+          </span>
+          <span data-testid="build-id">
+            {buildId ? `Build: ${buildId.slice(0, 7)}` : 'Build: unknown'}
+          </span>
+        </footer>
       </section>
 
       <TraceTimeline
