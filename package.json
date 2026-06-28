@@ -13,6 +13,7 @@
     "stop:all:bg": "node scripts/stop-all-background.js",
     "test:smoke": "node scripts/smoke-start-all.js",
     "test:daemon": "node scripts/smoke-daemon.js",
+    "test:all": "node scripts/test-all.js",
     "postinstall": "cd agent-server && npm install",
     "build:backend": "cd agent-server && npm run build",
     "prestart:backend": "npm run build:backend",

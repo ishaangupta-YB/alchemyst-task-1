@@ -176,6 +176,7 @@ npm test             # Jest unit tests for buffer, connection, stream, timeline,
 npm run build        # Strict TypeScript build
 npm run test:smoke   # End-to-end: starts backend + UI in the foreground, proxies a USER_MESSAGE via /ws, then shuts both down cleanly
 npm run test:daemon  # End-to-end: starts/stops the background daemon and verifies no leaked ports or pidfile
+npm run test:all     # Runs the unit tests, build, smoke test, and daemon test sequentially
 ```
 
 ---
