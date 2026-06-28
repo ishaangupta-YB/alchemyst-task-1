@@ -14,7 +14,8 @@ const WebSocket = require('ws');
 
 const dev = process.env.NODE_ENV !== 'production';
 const port = parseInt(process.env.PORT || '3000', 10);
-const agentUrl = process.env.AGENT_WS_URL || 'ws://localhost:4747/ws';
+const host = process.env.HOST || '0.0.0.0';
+const agentUrl = process.env.AGENT_WS_URL || 'ws://127.0.0.1:4747/ws';
 
 /** Best-effort Next.js build id for diagnosing stale production bundles. */
 function getBuildId() {
@@ -73,6 +74,8 @@ app.prepare().then(async () => {
           status: 'ok',
           agentBackendReachable: backendReachable,
           agentUrl,
+          host,
+          port,
           websocketPath: '/ws',
           buildId,
         }),
@@ -212,10 +215,11 @@ app.prepare().then(async () => {
     });
   });
 
-  server.listen(port, (err) => {
+  server.listen(port, host, (err) => {
     if (err) throw err;
+    const displayHost = host === '0.0.0.0' ? 'localhost' : host;
     console.log(
-      `> Ready on http://localhost:${port} in ${dev ? 'dev' : 'production'} mode (agent WS: ${agentUrl})`,
+      `> Ready on http://${displayHost}:${port} in ${dev ? 'dev' : 'production'} mode (agent WS: ${agentUrl})`,
     );
     if (!startupBackendReachable) {
       console.warn(

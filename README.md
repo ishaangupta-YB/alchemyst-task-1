@@ -90,15 +90,21 @@ npm run start:all   # builds the backend/UI, starts both services, stops both on
 
    ```bash
    curl http://localhost:3000/api/health
-   # expected: {"status":"ok","agentBackendReachable":true, ...}
+   # expected: {"status":"ok","agentBackendReachable":true, "agentUrl":"ws://127.0.0.1:4747/ws", ...}
    ```
 
-   If `agentBackendReachable` is `false`, the console will not be able to connect: make sure the agent server is running on `ws://localhost:4747/ws` before opening the UI.
+   If `agentBackendReachable` is `false`, the console will not be able to connect: make sure the agent server is running on `ws://127.0.0.1:4747/ws` before opening the UI.
 
    To override the backend URL (for example when the agent server runs elsewhere), set `AGENT_WS_URL` before starting:
 
    ```bash
-   AGENT_WS_URL=ws://localhost:4747/ws npm run start
+   AGENT_WS_URL=ws://127.0.0.1:4747/ws npm run start
+   ```
+
+   To make the UI server listen on a specific interface (default is `0.0.0.0` so it works with any SSH tunnel target), set `HOST` before starting:
+
+   ```bash
+   HOST=127.0.0.1 npm run start   # only accept loopback connections
    ```
 
    To make the browser connect to a different WebSocket URL directly instead of using the proxy, set `NEXT_PUBLIC_AGENT_WS_URL` before building:
