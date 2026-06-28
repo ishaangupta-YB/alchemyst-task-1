@@ -129,25 +129,62 @@ const backend = start('backend', 'npm', ['run', 'start:backend'], {
 let frontend;
 let shuttingDown = false;
 
-const shutdown = (signal) => {
+/**
+ * Stop both children and exit with the requested code. This waits for the
+ * children to actually terminate so we don't orphan the backend if the
+ * frontend exits first (or vice versa). A 10s grace period is enforced before
+ * escalating to SIGKILL.
+ */
+function finalizeShutdown(exitCode) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`\n[start:all] received ${signal}, shutting down...`);
-  backend.kill(signal);
+
+  backend.kill('SIGTERM');
   if (frontend) {
-    frontend.kill(signal);
+    frontend.kill('SIGTERM');
   }
-};
 
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+  let remaining = 2;
+  if (backend.exitCode !== null || backend.signalCode !== null) remaining--;
+  if (!frontend || frontend.exitCode !== null || frontend.signalCode !== null) remaining--;
 
-backend.on('exit', (code) => {
-  if (code !== 0 && code !== null && !shuttingDown) {
-    console.error(`[start:all] backend exited unexpectedly with code ${code}`);
-    if (frontend) {
-      frontend.kill('SIGTERM');
+  if (remaining <= 0) {
+    process.exit(exitCode);
+  }
+
+  const timer = setTimeout(() => {
+    try {
+      backend.kill('SIGKILL');
+    } catch {}
+    try {
+      if (frontend) frontend.kill('SIGKILL');
+    } catch {}
+    process.exit(exitCode);
+  }, 10000);
+
+  const maybeExit = () => {
+    remaining--;
+    if (remaining <= 0) {
+      clearTimeout(timer);
+      process.exit(exitCode);
     }
+  };
+
+  backend.once('exit', maybeExit);
+  if (frontend) frontend.once('exit', maybeExit);
+}
+
+process.on('SIGINT', () => finalizeShutdown(130));
+process.on('SIGTERM', () => finalizeShutdown(143));
+
+backend.on('exit', (code, signal) => {
+  if (shuttingDown) return;
+  if (code !== 0 && code !== null) {
+    console.error(`[start:all] backend exited unexpectedly with code ${code}`);
+    finalizeShutdown(code);
+  } else if (signal) {
+    console.error(`[start:all] backend killed by signal ${signal}`);
+    finalizeShutdown(1);
   }
 });
 
@@ -158,9 +195,10 @@ waitForPort(BACKEND_PORT)
       cwd: process.cwd(),
     });
 
-    frontend.on('exit', (code) => {
-      backend.kill('SIGTERM');
-      process.exit(code ?? 0);
+    frontend.on('exit', (code, signal) => {
+      if (shuttingDown) return;
+      console.log(`[start:all] frontend exited (${code ?? signal}), stopping backend...`);
+      finalizeShutdown(code ?? (signal ? 1 : 0));
     });
 
     return waitForPort(UI_PORT, 120000)
@@ -174,9 +212,5 @@ waitForPort(BACKEND_PORT)
   })
   .catch((err) => {
     console.error('[start:all]', err.message);
-    backend.kill('SIGTERM');
-    if (frontend) {
-      frontend.kill('SIGTERM');
-    }
-    process.exit(1);
+    finalizeShutdown(1);
   });
