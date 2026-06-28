@@ -162,8 +162,9 @@ src/
 ## Tests
 
 ```bash
-npm test        # Jest unit tests for buffer, connection, stream, timeline, context, controller
-npm run build   # Strict TypeScript build
+npm test            # Jest unit tests for buffer, connection, stream, timeline, context, controller
+npm run build       # Strict TypeScript build
+npm run test:smoke  # End-to-end: starts backend + UI, proxies a USER_MESSAGE via /ws, then shuts both down cleanly
 ```
 
 ---
