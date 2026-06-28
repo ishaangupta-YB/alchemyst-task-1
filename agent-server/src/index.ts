@@ -4,14 +4,15 @@ import type { ServerMode } from "./types.js";
 // ─────────────────────────────────────────────────────────────
 // CLI entry point
 // Usage:
-//   node dist/index.js                  # normal mode, port 4747
-//   node dist/index.js --mode chaos     # chaos mode
-//   node dist/index.js --port 8080      # custom port
+//   node dist/index.js                         # normal mode, port 4747
+//   node dist/index.js --mode chaos            # chaos mode
+//   node dist/index.js --port 8080             # custom port
+//   AGENT_SERVER_PORT=8080 node dist/index.js  # custom port via env
 // ─────────────────────────────────────────────────────────────
 
 function parseArgs(args: string[]): { mode: ServerMode; port: number } {
   let mode: ServerMode = "normal";
-  let port = 4747;
+  let port = parseInt(process.env.AGENT_SERVER_PORT || "4747", 10);
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--mode" && i + 1 < args.length) {
@@ -39,7 +40,7 @@ Usage:
 
 Options:
   --mode <normal|chaos>   Server mode (default: normal)
-  --port <number>         Port to listen on (default: 4747)
+  --port <number>         Port to listen on (default: 4747, or AGENT_SERVER_PORT)
   --help, -h              Show this help message
 
 Endpoints:

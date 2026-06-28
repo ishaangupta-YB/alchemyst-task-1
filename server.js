@@ -2,8 +2,8 @@
 /**
  * Custom Next.js server that also proxies WebSocket connections on `/ws` to
  * the mock agent server. This lets the UI be used through a single SSH tunnel
- * (or any reverse proxy) on port 3000 without needing direct access to port
- * 4747.
+ * (or any reverse proxy) on the UI port without needing direct access to the
+ * agent server's port.
  */
 const { createServer, get } = require('http');
 const { parse } = require('url');
@@ -15,11 +15,13 @@ const { isProductionBuildFresh } = require('./scripts/build-id');
 
 const dev = process.env.NODE_ENV !== 'production';
 const port = parseInt(process.env.PORT || '3000', 10);
+const agentServerPort = parseInt(process.env.AGENT_SERVER_PORT || '4747', 10);
 // Omit host by default so Node binds in dual-stack mode (all IPv4 and IPv6
 // interfaces) when available. This works around browsers/SSH tunnels that
 // resolve "localhost" to ::1, while still supporting IPv4-only hosts.
 const host = process.env.HOST || undefined;
-const agentUrl = process.env.AGENT_WS_URL || 'ws://127.0.0.1:4747/ws';
+const agentUrl =
+  process.env.AGENT_WS_URL || `ws://127.0.0.1:${agentServerPort}/ws`;
 
 function deriveHealthUrl(wsUrl) {
   try {
@@ -27,7 +29,7 @@ function deriveHealthUrl(wsUrl) {
     const protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
     return `${protocol}//${u.host}/health`;
   } catch {
-    return 'http://127.0.0.1:4747/health';
+    return `http://127.0.0.1:${agentServerPort}/health`;
   }
 }
 
