@@ -16,6 +16,7 @@ const steps = [
   ['npm', ['run', 'build'], 'Next.js production build'],
   ['npm', ['run', 'test:smoke'], 'foreground smoke test'],
   ['npm', ['run', 'test:daemon'], 'background daemon regression test'],
+  ['npm', ['run', 'test:stuck-recovery'], 'stuck-iteration recovery regression test'],
 ];
 
 for (const [command, args, label] of steps) {

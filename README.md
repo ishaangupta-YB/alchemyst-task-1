@@ -174,9 +174,10 @@ src/
 ```bash
 npm test             # Jest unit tests for buffer, connection, stream, timeline, context, controller
 npm run build        # Strict TypeScript build
-npm run test:smoke   # End-to-end: starts backend + UI in the foreground, proxies a USER_MESSAGE via /ws, then shuts both down cleanly
-npm run test:daemon  # End-to-end: starts/stops the background daemon and verifies no leaked ports or pidfile
-npm run test:all     # Runs the unit tests, build, smoke test, and daemon test sequentially
+npm run test:smoke           # End-to-end: starts backend + UI in the foreground, proxies a USER_MESSAGE via /ws, then shuts both down cleanly
+npm run test:daemon          # End-to-end: starts/stops the background daemon and verifies no leaked ports or pidfile
+npm run test:stuck-recovery  # Regression: seeds the legacy `setsid` pid/log files and verifies start:all:bg cleans them up
+npm run test:all             # Runs the unit tests, build, smoke test, daemon test, and stuck-iteration recovery test sequentially
 ```
 
 ---
