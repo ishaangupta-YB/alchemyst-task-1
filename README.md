@@ -92,7 +92,7 @@ npm run start:all   # builds the backend/UI, starts both services, stops both on
    npm run stop:all:bg    # cleanly stops the daemon and clears the pidfile
    ```
 
-   `start:all:bg` uses a controlled Node `spawn` with a pidfile and log file rather than the ad-hoc `setsid bash -c '...' &` pattern, so the services are easy to locate and stop without leaking processes.
+   `start:all:bg` uses a controlled Node `spawn` with a pidfile and log file rather than the ad-hoc `setsid bash -c '...' &` pattern, so the services are easy to locate and stop without leaking processes. You can verify the full daemon lifecycle with `npm run test:daemon`.
 
 The console first checks `/api/health`, then auto-connects to `/ws` only when the agent backend is reachable. The custom server proxies `/ws` to `ws://localhost:4747/ws`, so only port `3000` needs to be reachable.
 
@@ -172,9 +172,10 @@ src/
 ## Tests
 
 ```bash
-npm test            # Jest unit tests for buffer, connection, stream, timeline, context, controller
-npm run build       # Strict TypeScript build
-npm run test:smoke  # End-to-end: starts backend + UI, proxies a USER_MESSAGE via /ws, then shuts both down cleanly
+npm test             # Jest unit tests for buffer, connection, stream, timeline, context, controller
+npm run build        # Strict TypeScript build
+npm run test:smoke   # End-to-end: starts backend + UI in the foreground, proxies a USER_MESSAGE via /ws, then shuts both down cleanly
+npm run test:daemon  # End-to-end: starts/stops the background daemon and verifies no leaked ports or pidfile
 ```
 
 ---
