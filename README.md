@@ -84,6 +84,16 @@ npm run start:all   # builds the backend/UI, starts both services, stops both on
 
 `npm run start:all` waits until both the backend and the UI health endpoint report that everything is ready. Only then it prints a ready line like `[start:all] UI is ready → open http://localhost:3000/ ...`; open that URL in your browser.
 
+   If you want the stack to stay running after you disconnect from SSH, start it as a background daemon instead:
+
+   ```bash
+   npm run start:all:bg   # starts the stack detached, writes a pidfile to /tmp
+   # ... later, or from another terminal ...
+   npm run stop:all:bg    # cleanly stops the daemon and clears the pidfile
+   ```
+
+   `start:all:bg` uses a controlled Node `spawn` with a pidfile and log file rather than the ad-hoc `setsid bash -c '...' &` pattern, so the services are easy to locate and stop without leaking processes.
+
 The console first checks `/api/health`, then auto-connects to `/ws` only when the agent backend is reachable. The custom server proxies `/ws` to `ws://localhost:4747/ws`, so only port `3000` needs to be reachable.
 
    If the agent server is not running, the UI shows a clear banner instead of attempting to connect, and keeps polling `/api/health` until the backend comes online. Once the backend is reachable, the console connects automatically. The proxy also returns a fatal `1011 agent backend unreachable` close frame for any direct `/ws` connections, so the controller stops retrying instead of looping.
