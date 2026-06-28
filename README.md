@@ -175,6 +175,7 @@ src/
 npm test             # Jest unit tests for buffer, connection, stream, timeline, context, controller
 npm run typecheck    # Project-wide TypeScript type check (src + scripts + tests)
 npm run build:backend        # Strict TypeScript build of the mock agent server
+npm run test:agent-server    # Mock backend integration tests (connect, stream, tool calls, heartbeat, RESUME, large context)
 npm run build        # Strict TypeScript/production build of the Next.js UI
 npm run test:smoke           # End-to-end: starts backend + UI in the foreground, proxies a USER_MESSAGE via /ws, then shuts both down cleanly
 npm run test:daemon          # End-to-end: starts/stops the background daemon and verifies no leaked ports or pidfile

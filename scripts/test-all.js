@@ -29,6 +29,7 @@ const steps = [
   ['npm', ['test'], 'Jest unit tests'],
   ['npm', ['run', 'typecheck'], 'TypeScript project-wide type check'],
   ['npm', ['run', 'build:backend'], 'agent-server TypeScript build'],
+  ['npm', ['run', 'test:agent-server'], 'agent-server integration test'],
   ['npm', ['run', 'build'], 'Next.js production build'],
   ['npm', ['run', 'test:smoke'], 'foreground smoke test'],
   ['npm', ['run', 'test:daemon'], 'background daemon regression test'],

@@ -1,14 +1,16 @@
 # Progress — Agent Console
 
 ## Current phase
-Complete — senior review finished, all BLOCKER/HIGH/MED issues fixed and verification hardened.
+Complete — senior review finished, all BLOCKER/HIGH/MED issues fixed, and the mock agent-server integration tests are now part of the full verification suite.
 
 ## What changed this iteration
-- Resumed from branch `gnhf/you-got-stuck-at-las-114fd2` at commit `628b58e` and ran the hardened verification suite end-to-end:
-  - `npm run test:all` passed, including setsid/redirect/nohup guard regressions, 9 Jest suites/131 tests, project-wide TypeScript type check, agent-server build, Next.js production build, foreground smoke test, background daemon regression test, stuck-iteration recovery test, and foreground child-teardown test.
+- Resumed from branch `gnhf/you-got-stuck-at-las-114fd2` at commit `e375955` and ran the hardened verification suite end-to-end:
+  - `npm run test:all` passed, including setsid/redirect/nohup guard regressions, 9 Jest suites/131 tests, project-wide TypeScript type check, agent-server build, **agent-server integration tests (29 passed)**, Next.js production build, foreground smoke test, background daemon regression test, stuck-iteration recovery test, and foreground child-teardown test.
   - `npm test`: 9 suites passed, **131 tests** passing.
+  - `npm run test:agent-server`: **29 passed, 0 failed**.
   - Ports 3000 and 4747 were verified free before and after the suite with no orphan background processes.
-- Hardened `scripts/test-all.js` to also assert the exact number of Jest test suites (`Test Suites: 9 passed, 9 total`), catching the failure mode where a whole suite file is silently skipped while still exiting 0.
+- Fixed `agent-server/test.mjs` so it uses its own directory as `cwd` instead of a hardcoded `/home/claude/...` path, making the integration test runnable in any clone.
+- Added `test:agent-server` scripts to both root and `agent-server/package.json` and integrated the step into `scripts/test-all.js` after the backend build.
 - Confirmed `.AGENT_DONE` already exists and the project remains in a green, shippable state.
 
 ## Next step

@@ -18,6 +18,7 @@
     "test:redirect-guard": "node scripts/test-redirect-guard.js",
     "test:nohup-guard": "node scripts/test-nohup-guard.js",
     "test:start-all-teardown": "node scripts/test-start-all-teardown.js",
+    "test:agent-server": "cd agent-server && node test.mjs",
     "typecheck": "tsc --noEmit",
     "test:all": "node scripts/test-all.js",
     "postinstall": "cd agent-server && npm install",

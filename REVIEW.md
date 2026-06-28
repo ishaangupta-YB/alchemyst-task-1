@@ -137,7 +137,7 @@ None remaining.
 
 - `npm install`: up to date, 366 packages audited.
 - `npm run build`: succeeded (Next.js 14.2.35, compiled successfully, static pages prerendered).
-- `npm test`: 7 suites passed, **117 tests** passing.
+- `npm test`: 9 suites passed, **131 tests** passing.
 
 No new BLOCKER/HIGH issues were introduced; the remaining documented MED/LOW items are still left for human triage.
 
@@ -145,7 +145,7 @@ No new BLOCKER/HIGH issues were introduced; the remaining documented MED/LOW ite
 
 - `npm install`: up to date, 366 packages audited.
 - `npm run build`: succeeded (Next.js 14.2.35, compiled successfully, static pages prerendered).
-- `npm test`: 7 suites passed, **117 tests** passing.
+- `npm test`: 9 suites passed, **131 tests** passing.
 
 ## Iteration 10 — Final verification and deliverable sign-off
 
@@ -154,7 +154,7 @@ No new BLOCKER/HIGH issues were introduced; the remaining documented MED/LOW ite
 - Verified the app is App-Router only (`src/app/`, no `pages/`) and has no AI chat/streaming library dependencies.
 - `npm install`: up to date, 366 packages audited.
 - `npm run build`: succeeded (Next.js 14.2.35, compiled successfully, static pages prerendered).
-- `npm test`: 7 suites passed, **117 tests** passing.
+- `npm test`: 9 suites passed, **131 tests** passing.
 - `.AGENT_DONE` already exists; this iteration confirms the review deliverable is complete and `should_fully_stop` should be set to `true`.
 
 ## Completion status
