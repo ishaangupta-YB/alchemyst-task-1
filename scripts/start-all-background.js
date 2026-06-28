@@ -8,7 +8,7 @@
  * iteration to hang while still making the stack easy to run over an SSH tunnel
  * on EC2.
  */
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
@@ -108,7 +108,77 @@ function isPortListening(port) {
   });
 }
 
+function isProcessAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function killListenersOnPort(port, signal = 'SIGTERM') {
+  return new Promise((resolve) => {
+    const flag = signal === 'SIGKILL' ? '-KILL' : '-TERM';
+    execFile('fuser', ['-k', flag, `${port}/tcp`], () => resolve());
+  });
+}
+
+async function ensurePortsFree(timeoutMs = 15000) {
+  const occupied = [];
+  for (const port of [4747, 3000]) {
+    if (await isPortListening(port)) occupied.push(port);
+  }
+  if (occupied.length === 0) return;
+
+  console.log(`[start:all:bg] cleaning stale listeners on ports ${occupied.join(', ')}`);
+  for (const port of occupied) {
+    await killListenersOnPort(port, 'SIGTERM');
+  }
+
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const stillOccupied = [];
+    for (const port of occupied) {
+      if (await isPortListening(port)) stillOccupied.push(port);
+    }
+    if (stillOccupied.length === 0) return;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+
+  const stillOccupied = [];
+  for (const port of occupied) {
+    if (await isPortListening(port)) stillOccupied.push(port);
+  }
+  if (stillOccupied.length > 0) {
+    console.log(`[start:all:bg] escalating to SIGKILL on ports ${stillOccupied.join(', ')}`);
+    for (const port of stillOccupied) {
+      await killListenersOnPort(port, 'SIGKILL');
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
 async function main() {
+  let existingPid;
+  try {
+    existingPid = Number(fs.readFileSync(PID_PATH, 'utf8').trim());
+  } catch {
+    existingPid = undefined;
+  }
+
+  if (existingPid && isProcessAlive(existingPid)) {
+    console.log(`[start:all:bg] stopping existing daemon ${existingPid}`);
+    await stopDaemon(existingPid);
+    try {
+      fs.unlinkSync(PID_PATH);
+    } catch {
+      // ignore
+    }
+  }
+
+  await ensurePortsFree();
+
   fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
   const out = fs.openSync(LOG_PATH, 'w');
 

@@ -3,6 +3,7 @@
  * Stop the detached `npm run start:all` daemon started by
  * `npm run start:all:bg`.
  */
+const { execFile } = require('child_process');
 const fs = require('fs');
 const net = require('net');
 
@@ -37,6 +38,50 @@ async function waitForPortsFree(timeoutMs) {
   return false;
 }
 
+function killListenersOnPort(port, signal = 'SIGTERM') {
+  return new Promise((resolve) => {
+    const flag = signal === 'SIGKILL' ? '-KILL' : '-TERM';
+    execFile('fuser', ['-k', flag, `${port}/tcp`], () => resolve());
+  });
+}
+
+async function cleanupPortsByFuser(timeoutMs = 10000) {
+  const occupied = [];
+  for (const port of [4747, 3000]) {
+    if (await isPortListening(port)) occupied.push(port);
+  }
+  if (occupied.length === 0) return true;
+
+  console.log(`[stop:all:bg] cleaning listeners on ports ${occupied.join(', ')}`);
+  for (const port of occupied) {
+    await killListenersOnPort(port, 'SIGTERM');
+  }
+
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const stillOccupied = [];
+    for (const port of occupied) {
+      if (await isPortListening(port)) stillOccupied.push(port);
+    }
+    if (stillOccupied.length === 0) return true;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+
+  const stillOccupied = [];
+  for (const port of occupied) {
+    if (await isPortListening(port)) stillOccupied.push(port);
+  }
+  if (stillOccupied.length > 0) {
+    console.log(`[stop:all:bg] escalating to SIGKILL on ports ${stillOccupied.join(', ')}`);
+    for (const port of stillOccupied) {
+      await killListenersOnPort(port, 'SIGKILL');
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+
+  return !(await isPortListening(4747)) && !(await isPortListening(3000));
+}
+
 async function main() {
   let pid;
   try {
@@ -57,7 +102,7 @@ async function main() {
   }
 
   console.log('[stop:all:bg] waiting for ports 3000 and 4747 to close');
-  const clean = await waitForPortsFree(SHUTDOWN_TIMEOUT_MS);
+  let clean = await waitForPortsFree(SHUTDOWN_TIMEOUT_MS);
 
   if (pid && !clean) {
     console.log(`[stop:all:bg] escalating to SIGKILL for process group ${pid}`);
@@ -66,7 +111,11 @@ async function main() {
     } catch {
       // ignore
     }
-    await waitForPortsFree(5000);
+    clean = await waitForPortsFree(5000);
+  }
+
+  if (!clean) {
+    clean = await cleanupPortsByFuser();
   }
 
   try {
@@ -75,7 +124,7 @@ async function main() {
     // ignore missing pid file
   }
 
-  if (!(await isPortListening(3000)) && !(await isPortListening(4747))) {
+  if (clean) {
     console.log('[stop:all:bg] shutdown complete');
     process.exit(0);
   } else {
