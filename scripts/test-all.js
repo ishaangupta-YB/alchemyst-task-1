@@ -15,11 +15,12 @@ const ROOT = process.cwd();
 const UI_PORT = process.env.PORT || '3000';
 const BACKEND_PORT = 4747;
 
-// Number of Jest tests observed at the last green verification. This guards
-// against a whole suite or test file being silently skipped while still
-// exiting 0, which would otherwise make test:all report PASS with less
+// Number of Jest tests and suites observed at the last green verification.
+// These guards catch a whole suite or test file being silently skipped while
+// still exiting 0, which would otherwise make test:all report PASS with less
 // coverage than expected.
 const EXPECTED_JEST_TEST_COUNT = 131;
+const EXPECTED_JEST_SUITE_COUNT = 9;
 
 const steps = [
   ['npm', ['run', 'test:setsid-guard'], 'setsid guard regression test'],
@@ -36,19 +37,35 @@ const steps = [
 ];
 
 function assertTestCount(label, output) {
-  const match = output.match(/Tests:\s+(\d+)\s+passed,\s+(\d+)\s+total/);
-  if (!match) {
+  const testMatch = output.match(/Tests:\s+(\d+)\s+passed,\s+(\d+)\s+total/);
+  if (!testMatch) {
     throw new Error(`${label}: could not find Jest test count in output`);
   }
-  const passed = parseInt(match[1], 10);
-  const total = parseInt(match[2], 10);
-  if (passed !== total) {
-    throw new Error(`${label}: not all tests passed (${passed}/${total})`);
+  const testsPassed = parseInt(testMatch[1], 10);
+  const testsTotal = parseInt(testMatch[2], 10);
+  if (testsPassed !== testsTotal) {
+    throw new Error(`${label}: not all tests passed (${testsPassed}/${testsTotal})`);
   }
-  if (total !== EXPECTED_JEST_TEST_COUNT) {
+  if (testsTotal !== EXPECTED_JEST_TEST_COUNT) {
     throw new Error(
-      `${label}: expected exactly ${EXPECTED_JEST_TEST_COUNT} tests, but ${total} ran; ` +
+      `${label}: expected exactly ${EXPECTED_JEST_TEST_COUNT} tests, but ${testsTotal} ran; ` +
         'a test file may have been skipped or duplicated.',
+    );
+  }
+
+  const suiteMatch = output.match(/Test Suites:\s+(\d+)\s+passed,\s+(\d+)\s+total/);
+  if (!suiteMatch) {
+    throw new Error(`${label}: could not find Jest suite count in output`);
+  }
+  const suitesPassed = parseInt(suiteMatch[1], 10);
+  const suitesTotal = parseInt(suiteMatch[2], 10);
+  if (suitesPassed !== suitesTotal) {
+    throw new Error(`${label}: not all test suites passed (${suitesPassed}/${suitesTotal})`);
+  }
+  if (suitesTotal !== EXPECTED_JEST_SUITE_COUNT) {
+    throw new Error(
+      `${label}: expected exactly ${EXPECTED_JEST_SUITE_COUNT} test suites, but ${suitesTotal} ran; ` +
+        'a suite file may have been skipped or duplicated.',
     );
   }
 }
