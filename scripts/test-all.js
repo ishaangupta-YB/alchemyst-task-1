@@ -26,6 +26,7 @@ const steps = [
   ['npm', ['run', 'test:redirect-guard'], 'redirect guard regression test'],
   ['npm', ['run', 'test:nohup-guard'], 'nohup guard regression test'],
   ['npm', ['test'], 'Jest unit tests'],
+  ['npm', ['run', 'typecheck'], 'TypeScript project-wide type check'],
   ['npm', ['run', 'build:backend'], 'agent-server TypeScript build'],
   ['npm', ['run', 'build'], 'Next.js production build'],
   ['npm', ['run', 'test:smoke'], 'foreground smoke test'],

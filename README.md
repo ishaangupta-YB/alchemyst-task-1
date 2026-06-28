@@ -173,6 +173,7 @@ src/
 
 ```bash
 npm test             # Jest unit tests for buffer, connection, stream, timeline, context, controller
+npm run typecheck    # Project-wide TypeScript type check (src + scripts + tests)
 npm run build:backend        # Strict TypeScript build of the mock agent server
 npm run build        # Strict TypeScript/production build of the Next.js UI
 npm run test:smoke           # End-to-end: starts backend + UI in the foreground, proxies a USER_MESSAGE via /ws, then shuts both down cleanly
