@@ -14,7 +14,10 @@ const WebSocket = require('ws');
 
 const dev = process.env.NODE_ENV !== 'production';
 const port = parseInt(process.env.PORT || '3000', 10);
-const host = process.env.HOST || '0.0.0.0';
+// Omit host by default so Node binds in dual-stack mode (all IPv4 and IPv6
+// interfaces) when available. This works around browsers/SSH tunnels that
+// resolve "localhost" to ::1, while still supporting IPv4-only hosts.
+const host = process.env.HOST || undefined;
 const agentUrl = process.env.AGENT_WS_URL || 'ws://127.0.0.1:4747/ws';
 
 /** Best-effort Next.js build id for diagnosing stale production bundles. */
@@ -69,12 +72,13 @@ app.prepare().then(async () => {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('Cache-Control', 'no-store');
+      const boundAddress = server.address();
       res.end(
         JSON.stringify({
           status: 'ok',
           agentBackendReachable: backendReachable,
           agentUrl,
-          host,
+          host: boundAddress?.address ?? host ?? 'all interfaces',
           port,
           websocketPath: '/ws',
           buildId,
@@ -217,7 +221,11 @@ app.prepare().then(async () => {
 
   server.listen(port, host, (err) => {
     if (err) throw err;
-    const displayHost = host === '0.0.0.0' ? 'localhost' : host;
+    const boundAddress = server.address();
+    const displayHost =
+      boundAddress?.address === '0.0.0.0' || boundAddress?.address === '::'
+        ? 'localhost'
+        : (boundAddress?.address ?? host ?? 'localhost');
     console.log(
       `> Ready on http://${displayHost}:${port} in ${dev ? 'dev' : 'production'} mode (agent WS: ${agentUrl})`,
     );

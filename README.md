@@ -101,11 +101,12 @@ npm run start:all   # builds the backend/UI, starts both services, stops both on
    AGENT_WS_URL=ws://127.0.0.1:4747/ws npm run start
    ```
 
-   To make the UI server listen on a specific interface (default is `0.0.0.0` so it works with any SSH tunnel target), set `HOST` before starting:
+    The UI server listens on all interfaces (IPv4 and IPv6) by default so it works with any SSH tunnel target. To make it listen on a specific interface, set `HOST` before starting:
 
-   ```bash
-   HOST=127.0.0.1 npm run start   # only accept loopback connections
-   ```
+    ```bash
+    HOST=127.0.0.1 npm run start   # only accept IPv4 loopback connections
+    HOST=::1 npm run start          # only accept IPv6 loopback connections
+    ```
 
    To make the browser connect to a different WebSocket URL directly instead of using the proxy, set `NEXT_PUBLIC_AGENT_WS_URL` before building:
 
