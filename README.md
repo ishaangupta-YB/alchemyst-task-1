@@ -97,13 +97,19 @@ The console first checks `/api/health`, then auto-connects to `/ws` only when th
 
    If `agentBackendReachable` is `false`, the console will not be able to connect: make sure the agent server is running on `ws://127.0.0.1:4747/ws` before opening the UI.
 
-   To override the backend URL (for example when the agent server runs elsewhere), set `AGENT_WS_URL` before starting:
+    To override the backend URL (for example when the agent server runs elsewhere), set `AGENT_WS_URL` before starting:
 
-   ```bash
-   AGENT_WS_URL=ws://127.0.0.1:4747/ws npm run start
-   ```
+    ```bash
+    AGENT_WS_URL=ws://127.0.0.1:4747/ws npm run start
+    ```
 
-    The UI server listens on all interfaces (IPv4 and IPv6) by default so it works with any SSH tunnel target. To make it listen on a specific interface, set `HOST` before starting:
+    The console probes the backend's HTTP `/health` endpoint to decide whether it is reachable. If the HTTP health endpoint does not match the WebSocket URL (for example a separate health server), set `AGENT_HEALTH_URL` as well:
+
+    ```bash
+    AGENT_WS_URL=ws://127.0.0.1:4747/ws AGENT_HEALTH_URL=http://127.0.0.1:4747/health npm run start
+    ```
+
+     The UI server listens on all interfaces (IPv4 and IPv6) by default so it works with any SSH tunnel target. To make it listen on a specific interface, set `HOST` before starting:
 
     ```bash
     HOST=127.0.0.1 npm run start   # only accept IPv4 loopback connections

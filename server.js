@@ -5,7 +5,7 @@
  * (or any reverse proxy) on port 3000 without needing direct access to port
  * 4747.
  */
-const { createServer } = require('http');
+const { createServer, get } = require('http');
 const { parse } = require('url');
 const { readFileSync } = require('fs');
 const { join } = require('path');
@@ -21,6 +21,18 @@ const port = parseInt(process.env.PORT || '3000', 10);
 const host = process.env.HOST || undefined;
 const agentUrl = process.env.AGENT_WS_URL || 'ws://127.0.0.1:4747/ws';
 
+function deriveHealthUrl(wsUrl) {
+  try {
+    const u = new URL(wsUrl);
+    const protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
+    return `${protocol}//${u.host}/health`;
+  } catch {
+    return 'http://127.0.0.1:4747/health';
+  }
+}
+
+const agentHealthUrl = process.env.AGENT_HEALTH_URL || deriveHealthUrl(agentUrl);
+
 /** Best-effort Next.js build id for diagnosing stale production bundles. */
 function getBuildId() {
   try {
@@ -34,34 +46,35 @@ const app = next({ dev });
 const handle = app.getRequestHandler();
 
 /**
- * Non-blocking probe that checks whether the agent backend WebSocket is
- * reachable. A failed probe does not prevent the UI server from starting,
- * but it logs a clear warning so operators know why browser WebSocket
- * connections will immediately close.
+ * Non-blocking probe that checks whether the agent backend is reachable via
+ * its HTTP /health endpoint. We deliberately use HTTP instead of opening a
+ * WebSocket to the agent backend because the agent server is single-session:
+ * each new WebSocket connection evicts the previous one, so a health probe
+ * over /ws would kick an active browser connection off and cause an infinite
+ * reconnect loop in the UI.
  */
 function pingBackend(url) {
   return new Promise((resolve) => {
-    const socket = new WebSocket(url);
     const timer = setTimeout(() => {
-      socket.terminate();
       resolve(false);
     }, 3000);
 
-    socket.on('open', () => {
+    get(url, { timeout: 3000 }, (res) => {
       clearTimeout(timer);
-      socket.close();
-      resolve(true);
-    });
-
-    socket.on('error', () => {
+      resolve(res.statusCode === 200);
+      res.resume();
+    }).on('error', () => {
       clearTimeout(timer);
+      resolve(false);
+    }).on('timeout', function () {
+      this.destroy();
       resolve(false);
     });
   });
 }
 
 app.prepare().then(async () => {
-  const startupBackendReachable = await pingBackend(agentUrl);
+  const startupBackendReachable = await pingBackend(agentHealthUrl);
   const buildId = getBuildId();
 
   if (!dev) {
@@ -95,7 +108,7 @@ app.prepare().then(async () => {
     if (parsedUrl.pathname === '/api/health') {
       // Re-ping the backend on every health check so the result reflects the
       // current state, not just the moment the UI server started.
-      const backendReachable = await pingBackend(agentUrl);
+      const backendReachable = await pingBackend(agentHealthUrl);
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('Cache-Control', 'no-store');
