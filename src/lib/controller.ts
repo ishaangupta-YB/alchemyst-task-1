@@ -214,16 +214,18 @@ export class AgentController {
         this.closingIntentionally = false;
         this.transition({ type: ConnectionEventType.CLOSE_REQUESTED });
       } else {
-        // A close that fires before the socket ever opened on the initial
+        // A close that fires before the socket ever opened on a fresh
         // connection attempt usually means the backend refused or aborted the
         // handshake (e.g. the proxy rejected the upgrade because the agent
         // server is down). Without this guard the controller treats the 1006
         // "WebSocket is closed before the connection is established" event as
-        // retryable and loops forever.
+        // retryable and loops forever. We use the reconnect attempt counter to
+        // identify a fresh attempt: scheduled retries have a non-zero counter,
+        // so transient handshake failures during backoff still get retried.
         const fatal =
           event.code === 1011 ||
           event.reason === 'agent backend unreachable' ||
-          (!sawOpen && this.connectionState === ConnectionState.CONNECTING);
+          (!sawOpen && this.reconnectAttempts === 0);
         const fatalError =
           event.reason || 'WebSocket closed before connection established';
         this.transition(

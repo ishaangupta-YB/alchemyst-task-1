@@ -460,6 +460,29 @@ describe('AgentController', () => {
       expect(snapshots.at(-1)?.status).toBe('error');
     });
 
+    it('does not reconnect when close-before-open fires after a manual reconnect from error', () => {
+      const { controller, sockets, snapshots } = createReconnectController();
+      controller.connect();
+      sockets[0].dispatchEvent(
+        new CloseEvent('close', { code: 1006, reason: 'first handshake failed' }),
+      );
+      expect(snapshots.at(-1)?.status).toBe('error');
+
+      // A manual reconnect (e.g. the Reconnect button or health poller) gets a
+      // fresh retry budget, but if the handshake fails before open again it is
+      // still fatal and must not spin into a timed reconnect loop.
+      controller.connect();
+      sockets[1].dispatchEvent(
+        new CloseEvent('close', { code: 1006, reason: 'second handshake failed' }),
+      );
+      expect(snapshots.at(-1)?.status).toBe('error');
+      expect(snapshots.at(-1)?.error).toBe('second handshake failed');
+
+      jest.advanceTimersByTime(120000);
+      expect(sockets.length).toBe(2);
+      expect(snapshots.at(-1)?.status).toBe('error');
+    });
+
     it('does not reconnect after a 1011 backend-unreachable close', () => {
       const { socket, sockets, snapshots } = createController();
       openSocket(socket);
