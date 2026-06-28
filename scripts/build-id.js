@@ -24,6 +24,7 @@ const BUILD_INPUT_PATHS = [
   'next.config.mjs',
   'tsconfig.json',
   'server.js',
+  'scripts/build-id.js',
 ];
 
 function getGitHead() {
