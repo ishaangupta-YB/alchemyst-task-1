@@ -31,8 +31,14 @@ export default function ContextPanel({ history }: ContextPanelProps): JSX.Elemen
     if (!selectedId || !ids.includes(selectedId)) {
       const nextId = ids[0] ?? null;
       setSelectedId(nextId);
+      if (nextId) {
+        const snaps = snapshotsForContextId(history, nextId);
+        setSelectedIndex(Math.max(0, snaps.length - 1));
+      } else {
+        setSelectedIndex(0);
+      }
     }
-  }, [ids, selectedId]);
+  }, [ids, selectedId, history]);
 
   // Snap to the latest snapshot when the selected context grows.
   const snapshots = selectedId ? snapshotsForContextId(history, selectedId) : [];

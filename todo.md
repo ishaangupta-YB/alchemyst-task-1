@@ -54,5 +54,5 @@
 - [x] Close state transition when no socket exists
 - [x] Auto-scroll only when user is near bottom
 - [ ] Remove dead `eventForServerMessage` placeholder helpers (left for human triage)
-- [ ] Fix `ContextPanel` scrubber index reset (left for human triage)
+- [x] Fix `ContextPanel` scrubber index reset to the latest snapshot when the selected context changes
 - [x] Type `StatusBadge` with `ControllerStatus` exhaustively
