@@ -81,7 +81,7 @@ function waitForHealth(url, timeoutMs) {
         reject(new Error(`timed out waiting for ${url}`));
         return;
       }
-      setTimeout(check, 500);
+      setTimeout(check, 200);
     };
     check();
   });
@@ -123,7 +123,7 @@ async function waitForPortsFree(timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (!(await isPortListening(BACKEND_PORT)) && !(await isPortListening(UI_PORT))) return true;
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 100));
   }
   return false;
 }

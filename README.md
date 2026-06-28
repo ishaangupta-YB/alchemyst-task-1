@@ -133,9 +133,11 @@ The console first checks `/api/health`, then auto-connects to `/ws` only when th
      PORT=3001 AGENT_SERVER_PORT=4750 AGENT_SERVER_INTEGRATION_PORT=4749 npm run test:all
      ```
 
-     All launchers, smoke tests, cleanup scripts, and the agent-server integration tests read these variables. `server.js` and the mock backend also fall back to `AGENT_SERVER_PORT` when `AGENT_WS_URL` or `--port` are not provided.
+      All launchers, smoke tests, cleanup scripts, and the agent-server integration tests read these variables. `server.js` and the mock backend also fall back to `AGENT_SERVER_PORT` when `AGENT_WS_URL` or `--port` are not provided.
 
-   To make the browser connect to a different WebSocket URL directly instead of using the proxy, set `NEXT_PUBLIC_AGENT_WS_URL` before building:
+      For verification runs, `npm run test:all` uses faster mock-backend timing overrides (`AGENT_SERVER_HEARTBEAT_INTERVAL_MS`, `AGENT_SERVER_PONG_TIMEOUT_MS`, `AGENT_SERVER_TOKEN_DELAY_MS`, `AGENT_SERVER_TOOL_EXEC_DELAY_MS`, `AGENT_SERVER_TOOL_RESUME_DELAY_MS`) so the full suite completes within the default shell timeout without changing production defaults.
+
+    To make the browser connect to a different WebSocket URL directly instead of using the proxy, set `NEXT_PUBLIC_AGENT_WS_URL` before building:
 
    ```bash
    NEXT_PUBLIC_AGENT_WS_URL=ws://localhost:4747/ws npm run build

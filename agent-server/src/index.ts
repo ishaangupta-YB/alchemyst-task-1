@@ -43,6 +43,13 @@ Options:
   --port <number>         Port to listen on (default: 4747, or AGENT_SERVER_PORT)
   --help, -h              Show this help message
 
+Environment:
+  AGENT_SERVER_HEARTBEAT_INTERVAL_MS  Heartbeat interval in ms (default: 12000)
+  AGENT_SERVER_PONG_TIMEOUT_MS        PONG timeout in ms (default: 3000)
+  AGENT_SERVER_TOKEN_DELAY_MS         Base inter-token delay in ms (default: 30)
+  AGENT_SERVER_TOOL_EXEC_DELAY_MS     Base tool execution delay in ms (default: 800)
+  AGENT_SERVER_TOOL_RESUME_DELAY_MS   Delay before resuming tokens after a tool result in ms (default: 200)
+
 Endpoints:
   ws://localhost:<port>/ws       WebSocket endpoint
   GET http://localhost:<port>/health   Health check

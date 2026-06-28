@@ -66,7 +66,7 @@ async function waitForProcessExit(pid, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (!isProcessAlive(pid)) return true;
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 100));
   }
   return !isProcessAlive(pid);
 }
@@ -75,7 +75,7 @@ async function waitForPortsFree(timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (!(await isPortListening(BACKEND_PORT)) && !(await isPortListening(UI_PORT))) return true;
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 100));
   }
   return false;
 }
@@ -114,7 +114,7 @@ function waitForHealth(url, timeoutMs) {
         reject(new Error(`Timed out waiting for ${url} to report a reachable backend`));
         return;
       }
-      setTimeout(check, 500);
+      setTimeout(check, 200);
     };
     check();
   });

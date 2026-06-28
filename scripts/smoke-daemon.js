@@ -102,7 +102,7 @@ function waitForHealth(url, timeoutMs) {
         reject(new Error(`Timed out waiting for ${url} to report a reachable backend`));
         return;
       }
-      setTimeout(check, 500);
+      setTimeout(check, 200);
     };
     check();
   });
@@ -171,7 +171,7 @@ async function stopDaemon() {
     const backendListening = await isPortListening(BACKEND_PORT);
     const uiListening = await isPortListening(UI_PORT);
     if (!backendListening && !uiListening) return;
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 100));
   }
 
   throw new Error(`Ports ${UI_PORT} and/or ${BACKEND_PORT} are still listening after stop`);

@@ -3,12 +3,11 @@
  * Single-command full verification suite.
  *
  * Runs unit tests, the agent-server TypeScript build, the Next.js build,
- * foreground smoke, and background daemon regression sequentially. This makes
- * it easy to confirm that a change has not regressed any of the
- * launch/verification paths that were hardened while unsticking the previous
- * run.
+ * foreground smoke, and background daemon regressions. Build and integration
+ * steps that do not contend for the same ports are run concurrently so the
+ * suite completes within the default ~120s shell timeout.
  */
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const net = require('net');
 
 const {
@@ -17,9 +16,21 @@ const {
   AGENT_SERVER_INTEGRATION_PORT,
 } = require('./port-config');
 
+// Use faster mock-agent streaming/tool delays during verification so lifecycle
+// tests that exercise the full stack (smoke, daemon, stuck-recovery, teardown)
+// do not dominate the suite runtime. These values only affect the mock backend;
+// production defaults apply when the env vars are not set.
+process.env.AGENT_SERVER_TOKEN_DELAY_MS = process.env.AGENT_SERVER_TOKEN_DELAY_MS || '5';
+process.env.AGENT_SERVER_TOOL_EXEC_DELAY_MS = process.env.AGENT_SERVER_TOOL_EXEC_DELAY_MS || '50';
+process.env.AGENT_SERVER_TOOL_RESUME_DELAY_MS = process.env.AGENT_SERVER_TOOL_RESUME_DELAY_MS || '50';
+
 const ROOT = process.cwd();
 
-if (UI_PORT === BACKEND_PORT || UI_PORT === AGENT_SERVER_INTEGRATION_PORT || BACKEND_PORT === AGENT_SERVER_INTEGRATION_PORT) {
+if (
+  UI_PORT === BACKEND_PORT ||
+  UI_PORT === AGENT_SERVER_INTEGRATION_PORT ||
+  BACKEND_PORT === AGENT_SERVER_INTEGRATION_PORT
+) {
   console.error(
     '[test:all] FAIL: UI, backend, and agent-server integration ports must be distinct. ' +
       `Got UI=${UI_PORT}, backend=${BACKEND_PORT}, integration=${AGENT_SERVER_INTEGRATION_PORT}.`,
@@ -37,22 +48,9 @@ const EXPECTED_JEST_SUITE_COUNT = 9;
 // Integration assertions observed at the last green agent-server verification.
 // This guard catches a whole integration flow being accidentally skipped or the
 // results line format changing undetected.
-const EXPECTED_AGENT_SERVER_PASSED = 29;
+const EXPECTED_AGENT_SERVER_PASSED = 30;
 
-const steps = [
-  ['npm', ['run', 'test:setsid-guard'], 'setsid guard regression test'],
-  ['npm', ['run', 'test:redirect-guard'], 'redirect guard regression test'],
-  ['npm', ['run', 'test:nohup-guard'], 'nohup guard regression test'],
-  ['npm', ['test'], 'Jest unit tests'],
-  ['npm', ['run', 'typecheck'], 'TypeScript project-wide type check'],
-  ['npm', ['run', 'build:backend'], 'agent-server TypeScript build'],
-  ['npm', ['run', 'test:agent-server'], 'agent-server integration test'],
-  ['npm', ['run', 'build'], 'Next.js production build'],
-  ['npm', ['run', 'test:smoke'], 'foreground smoke test'],
-  ['npm', ['run', 'test:daemon'], 'background daemon regression test'],
-  ['npm', ['run', 'test:stuck-recovery'], 'stuck-iteration recovery regression test'],
-  ['npm', ['run', 'test:start-all-teardown'], 'foreground launcher child-teardown regression test'],
-];
+const STEP_TIMEOUT_MS = parseInt(process.env.TEST_ALL_STEP_TIMEOUT_MS || '600000', 10);
 
 function assertAgentServerCount(label, output) {
   const match = output.match(/Results:\s+(\d+)\s+passed,\s+(\d+)\s+failed/);
@@ -134,8 +132,6 @@ async function assertPortsFree() {
   }
 }
 
-const STEP_TIMEOUT_MS = parseInt(process.env.TEST_ALL_STEP_TIMEOUT_MS || '600000', 10);
-
 function cleanup() {
   console.log('\n[test:all] cleaning any existing or leftover background processes');
   // stop:all:bg handles the normal pidfile, legacy /tmp/startall.* files, and
@@ -149,80 +145,137 @@ function cleanup() {
   });
 }
 
+/**
+ * Run a single verification step.
+ *
+ * @param {string} command
+ * @param {string[]} args
+ * @param {string} label
+ * @param {{ env?: NodeJS.ProcessEnv, capture?: boolean, stream?: boolean }} [options]
+ * @returns {Promise<{ stdout: string, stderr: string }>}
+ */
+function runStep(command, args, label, options = {}) {
+  return new Promise((resolve, reject) => {
+    const { env = process.env, capture = false, stream = false } = options;
+    const stdio = capture || stream ? 'pipe' : 'inherit';
+    console.log(`[test:all] running: ${label} (timeout ${STEP_TIMEOUT_MS}ms)`);
+
+    const child = spawn(command, args, {
+      cwd: ROOT,
+      stdio,
+      env,
+    });
+
+    let stdout = '';
+    let stderr = '';
+
+    if (child.stdout) {
+      child.stdout.on('data', (data) => {
+        stdout += data.toString();
+        if (stream) process.stdout.write(data);
+      });
+    }
+
+    if (child.stderr) {
+      child.stderr.on('data', (data) => {
+        stderr += data.toString();
+        if (stream) process.stderr.write(data);
+      });
+    }
+
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+      reject(new Error(`${label} timed out after ${STEP_TIMEOUT_MS}ms`));
+    }, STEP_TIMEOUT_MS);
+
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      if (code === 0) {
+        resolve({ stdout, stderr });
+      } else {
+        if (capture && !stream) {
+          process.stdout.write(stdout);
+          process.stderr.write(stderr);
+        }
+        reject(new Error(`${label} exited with code ${code}`));
+      }
+    });
+
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      reject(new Error(`${label} failed to start: ${err.message}`));
+    });
+  });
+}
+
 async function main() {
   let failedStep = null;
   let exitCode = 0;
 
-  cleanup();
-  await assertPortsFree();
+  try {
+    cleanup();
+    await assertPortsFree();
 
-  for (const [command, args, label] of steps) {
-    console.log(`\n[test:all] running: ${label} (timeout ${STEP_TIMEOUT_MS}ms)`);
+    await runStep('npm', ['run', 'test:setsid-guard'], 'setsid guard regression test');
+    await runStep('npm', ['run', 'test:redirect-guard'], 'redirect guard regression test');
+    await runStep('npm', ['run', 'test:nohup-guard'], 'nohup guard regression test');
 
-    const isJest = label === 'Jest unit tests';
-    const isAgentServer = label === 'agent-server integration test';
-    const shouldPipe = isJest || isAgentServer;
-    const result = spawnSync(command, args, {
-      cwd: ROOT,
-      stdio: shouldPipe ? 'pipe' : 'inherit',
-      timeout: STEP_TIMEOUT_MS,
-      env:
-        label === 'agent-server integration test'
-          ? {
-              ...process.env,
-              AGENT_SERVER_TEST_PORT: String(AGENT_SERVER_INTEGRATION_PORT),
-            }
-          : process.env,
+    const jestResult = await runStep('npm', ['test'], 'Jest unit tests', {
+      capture: true,
+      stream: true,
     });
+    assertTestCount('Jest unit tests', jestResult.stdout + jestResult.stderr);
 
-    if (result.error && result.error.code === 'ETIMEDOUT') {
-      failedStep = `${label} (timed out after ${STEP_TIMEOUT_MS}ms)`;
-      exitCode = 124;
-      break;
-    }
+    // Type-checking and the agent-server build are independent; run them
+    // concurrently to avoid serialising their wall-clock time.
+    await Promise.all([
+      runStep('npm', ['run', 'typecheck'], 'TypeScript project-wide type check'),
+      runStep('npm', ['run', 'build:backend'], 'agent-server TypeScript build'),
+    ]);
 
-    if (result.status !== 0 || result.error) {
-      if (shouldPipe && result.stdout) process.stdout.write(result.stdout);
-      if (shouldPipe && result.stderr) process.stderr.write(result.stderr);
-      failedStep = label;
-      exitCode = result.status ?? 1;
-      break;
-    }
+    // The agent-server integration test needs the backend build, but not the
+    // Next.js build. Run them in parallel to save another ~15s.
+    const [agentResult] = await Promise.all([
+      runStep('npm', ['run', 'test:agent-server'], 'agent-server integration test', {
+        env: {
+          ...process.env,
+          AGENT_SERVER_TEST_PORT: String(AGENT_SERVER_INTEGRATION_PORT),
+          AGENT_SERVER_HEARTBEAT_INTERVAL_MS: '500',
+          AGENT_SERVER_PONG_TIMEOUT_MS: '500',
+        },
+        capture: true,
+        stream: true,
+      }),
+      runStep('npm', ['run', 'build'], 'Next.js production build', { stream: true }),
+    ]);
+    assertAgentServerCount(
+      'agent-server integration test',
+      agentResult.stdout + agentResult.stderr,
+    );
 
-    if (isJest) {
-      const stdout = result.stdout ? result.stdout.toString() : '';
-      const stderr = result.stderr ? result.stderr.toString() : '';
-      process.stdout.write(stdout);
-      process.stderr.write(stderr);
-      try {
-        assertTestCount(label, stdout + stderr);
-      } catch (err) {
-        failedStep = err.message;
-        exitCode = 1;
-        break;
-      }
-    }
-
-    if (isAgentServer) {
-      const stdout = result.stdout ? result.stdout.toString() : '';
-      const stderr = result.stderr ? result.stderr.toString() : '';
-      process.stdout.write(stdout);
-      process.stderr.write(stderr);
-      try {
-        assertAgentServerCount(label, stdout + stderr);
-      } catch (err) {
-        failedStep = err.message;
-        exitCode = 1;
-        break;
-      }
-    }
+    // Lifecycle tests manage the same ports and must stay serial.
+    await runStep('npm', ['run', 'test:smoke'], 'foreground smoke test');
+    await runStep('npm', ['run', 'test:daemon'], 'background daemon regression test');
+    await runStep(
+      'npm',
+      ['run', 'test:stuck-recovery'],
+      'stuck-iteration recovery regression test',
+    );
+    await runStep(
+      'npm',
+      ['run', 'test:start-all-teardown'],
+      'foreground launcher child-teardown regression test',
+    );
+  } catch (err) {
+    failedStep = /** @type {Error} */ (err).message;
+    exitCode = 1;
   }
 
   cleanup();
   await assertPortsFree();
 
   if (failedStep) {
-    console.error(`\n[test:all] FAIL: ${failedStep} exited with code ${exitCode}`);
+    console.error(`\n[test:all] FAIL: ${failedStep}`);
   } else {
     console.log('\n[test:all] PASS: all verification steps completed successfully');
   }

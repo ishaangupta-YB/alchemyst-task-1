@@ -44,7 +44,7 @@ async function waitForPortsFree(timeoutMs) {
     const ui = await isPortListening(UI_PORT);
     const integration = await isPortListening(AGENT_SERVER_INTEGRATION_PORT);
     if (!backend && !ui && !integration) return true;
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 100));
   }
   return false;
 }
@@ -80,7 +80,7 @@ async function cleanupPortsByFuser(timeoutMs = 10000) {
       if (await isPortListening(port)) stillOccupied.push(port);
     }
     if (stillOccupied.length === 0) return true;
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 100));
   }
 
   const stillOccupied = [];
@@ -92,7 +92,7 @@ async function cleanupPortsByFuser(timeoutMs = 10000) {
     for (const port of stillOccupied) {
       await killListenersOnPort(port, 'SIGKILL');
     }
-    await new Promise((r) => setTimeout(r, 1000));
+    await new Promise((r) => setTimeout(r, 500));
   }
 
   return (

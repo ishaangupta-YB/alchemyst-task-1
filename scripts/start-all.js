@@ -59,7 +59,7 @@ function waitForPort(port, timeoutMs = 30000) {
         if (Date.now() - start > timeoutMs) {
           reject(new Error(`Timed out waiting for port ${port}`));
         } else {
-          setTimeout(tryConnect, 300);
+          setTimeout(tryConnect, 100);
         }
       });
       socket.once('timeout', () => {
@@ -67,7 +67,7 @@ function waitForPort(port, timeoutMs = 30000) {
         if (Date.now() - start > timeoutMs) {
           reject(new Error(`Timed out waiting for port ${port}`));
         } else {
-          setTimeout(tryConnect, 300);
+          setTimeout(tryConnect, 100);
         }
       });
       socket.connect(port, '127.0.0.1');
@@ -110,7 +110,7 @@ function waitForHealth(url, timeoutMs = 120000) {
         reject(new Error(`Timed out waiting for ${url} to report a reachable backend`));
         return;
       }
-      setTimeout(check, 500);
+      setTimeout(check, 200);
     };
     check();
   });

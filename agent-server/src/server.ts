@@ -35,8 +35,31 @@ export class AgentServer {
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
   private pendingPing: { challenge: string; sentAt: number } | null = null;
   private missedPongs: number = 0;
-  private readonly HEARTBEAT_INTERVAL_MS = 12_000;
-  private readonly PONG_TIMEOUT_MS = 3_000;
+  private readonly HEARTBEAT_INTERVAL_MS = (() => {
+    const raw = process.env.AGENT_SERVER_HEARTBEAT_INTERVAL_MS;
+    const parsed = raw ? parseInt(raw, 10) : 12_000;
+    return Number.isNaN(parsed) || parsed < 100 ? 12_000 : parsed;
+  })();
+  private readonly PONG_TIMEOUT_MS = (() => {
+    const raw = process.env.AGENT_SERVER_PONG_TIMEOUT_MS;
+    const parsed = raw ? parseInt(raw, 10) : 3_000;
+    return Number.isNaN(parsed) || parsed < 100 ? 3_000 : parsed;
+  })();
+  private readonly TOKEN_DELAY_MS = (() => {
+    const raw = process.env.AGENT_SERVER_TOKEN_DELAY_MS;
+    const parsed = raw ? parseInt(raw, 10) : 30;
+    return Number.isNaN(parsed) || parsed < 0 ? 30 : parsed;
+  })();
+  private readonly TOOL_EXEC_DELAY_MS = (() => {
+    const raw = process.env.AGENT_SERVER_TOOL_EXEC_DELAY_MS;
+    const parsed = raw ? parseInt(raw, 10) : 800;
+    return Number.isNaN(parsed) || parsed < 0 ? 800 : parsed;
+  })();
+  private readonly TOOL_RESUME_DELAY_MS = (() => {
+    const raw = process.env.AGENT_SERVER_TOOL_RESUME_DELAY_MS;
+    const parsed = raw ? parseInt(raw, 10) : 200;
+    return Number.isNaN(parsed) || parsed < 0 ? 200 : parsed;
+  })();
   private pongTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
 
   // ── Tool ACK tracking ─────────────────────────────────────
@@ -327,8 +350,10 @@ export class AgentServer {
               stream_id: streamId,
             };
             await this.sendMessage(ws, msg);
-            // Token delay: 30–80ms in normal, variable in chaos
-            const baseDelay = 30 + Math.random() * 50;
+            // Token delay: 30–80ms in normal by default, override via env for tests
+            const baseDelay = process.env.AGENT_SERVER_TOKEN_DELAY_MS
+              ? this.TOKEN_DELAY_MS + Math.random() * 5
+              : 30 + Math.random() * 50;
             await this.delay(baseDelay, abort.signal);
             break;
           }
@@ -350,8 +375,11 @@ export class AgentServer {
             // Wait for TOOL_ACK (with 5s timeout)
             await this.waitForAck(callId);
 
-            // Simulate tool execution delay
-            await this.delay(800 + Math.random() * 1200, abort.signal);
+            // Simulate tool execution delay: 800–2000ms by default, override via env for tests
+            const toolExecDelay = process.env.AGENT_SERVER_TOOL_EXEC_DELAY_MS
+              ? this.TOOL_EXEC_DELAY_MS + Math.random() * 5
+              : 800 + Math.random() * 1200;
+            await this.delay(toolExecDelay, abort.signal);
 
             if (abort.signal.aborted) return;
             if (ws.readyState !== WebSocket.OPEN) return;
@@ -366,8 +394,11 @@ export class AgentServer {
             };
             await this.sendMessage(ws, resultMsg);
 
-            // Brief pause before resuming tokens
-            await this.delay(200, abort.signal);
+            // Brief pause before resuming tokens: 200ms by default, override via env for tests
+            const toolResumeDelay = process.env.AGENT_SERVER_TOOL_RESUME_DELAY_MS
+              ? this.TOOL_RESUME_DELAY_MS + Math.random() * 5
+              : 200;
+            await this.delay(toolResumeDelay, abort.signal);
             break;
           }
         }

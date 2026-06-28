@@ -60,7 +60,7 @@ function waitForHealth(url, timeoutMs) {
         reject(new Error(`Timed out waiting for ${url} to report a reachable backend`));
         return;
       }
-      setTimeout(check, 500);
+      setTimeout(check, 200);
     };
     check();
   });
@@ -90,7 +90,7 @@ async function stopDaemon(pid) {
         resolve();
         return;
       }
-      setTimeout(poll, 300);
+      setTimeout(poll, 100);
     };
     poll();
   });
@@ -136,7 +136,7 @@ async function cleanupLegacyStuckDaemon() {
     );
     try {
       process.kill(-legacyPid, 'SIGTERM');
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, 300));
     } catch {
       // ignore
     }
@@ -187,7 +187,7 @@ async function ensurePortsFree(timeoutMs = 15000) {
       if (await isPortListening(port)) stillOccupied.push(port);
     }
     if (stillOccupied.length === 0) return;
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 100));
   }
 
   const stillOccupied = [];

@@ -61,7 +61,7 @@ function waitForPort(port, timeoutMs = 30_000) {
           reject(new Error(`Timed out waiting for port ${port}`));
           return;
         }
-        setTimeout(tryConnect, 300);
+        setTimeout(tryConnect, 100);
       });
       socket.once('timeout', () => {
         socket.destroy();
@@ -69,7 +69,7 @@ function waitForPort(port, timeoutMs = 30_000) {
           reject(new Error(`Timed out waiting for port ${port}`));
           return;
         }
-        setTimeout(tryConnect, 300);
+        setTimeout(tryConnect, 100);
       });
       socket.connect(port, '127.0.0.1');
     };
@@ -111,7 +111,7 @@ function waitForHealth(url, timeoutMs = 120_000) {
         reject(new Error(`Timed out waiting for ${url} to report a reachable backend`));
         return;
       }
-      setTimeout(check, 500);
+      setTimeout(check, 200);
     };
     check();
   });
@@ -221,7 +221,7 @@ async function assertPortsFreeAfterShutdown() {
     const backendListening = await isPortListening(BACKEND_PORT);
     const uiListening = await isPortListening(UI_PORT);
     if (!backendListening && !uiListening) return;
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error(`Ports ${UI_PORT} and/or ${BACKEND_PORT} are still listening after shutdown`);
 }
