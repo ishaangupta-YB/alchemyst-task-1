@@ -45,7 +45,12 @@ async function waitForPortsFree(timeoutMs) {
 function killListenersOnPort(port, signal = 'SIGTERM') {
   return new Promise((resolve) => {
     const flag = signal === 'SIGKILL' ? '-KILL' : '-TERM';
-    execFile('fuser', ['-k', flag, `${port}/tcp`], () => resolve());
+    execFile(
+      'fuser',
+      ['-k', flag, `${port}/tcp`],
+      { timeout: 10000, killSignal: 'SIGKILL' },
+      () => resolve(),
+    );
   });
 }
 

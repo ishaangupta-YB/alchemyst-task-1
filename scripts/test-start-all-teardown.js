@@ -121,11 +121,16 @@ function waitForHealth(url, timeoutMs) {
 
 function pidOnPort(port) {
   return new Promise((resolve) => {
-    execFile('fuser', [`${port}/tcp`], (err, stdout) => {
-      if (err) return resolve(null);
-      const pids = stdout.trim().split(/\s+/).filter(Boolean).map(Number);
-      resolve(pids[0] || null);
-    });
+    execFile(
+      'fuser',
+      [`${port}/tcp`],
+      { timeout: 5000, killSignal: 'SIGKILL' },
+      (err, stdout) => {
+        if (err) return resolve(null);
+        const pids = stdout.trim().split(/\s+/).filter(Boolean).map(Number);
+        resolve(pids[0] || null);
+      },
+    );
   });
 }
 

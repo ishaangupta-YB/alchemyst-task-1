@@ -33,6 +33,7 @@ function cleanup() {
   spawnSync('npm', ['run', 'stop:all:bg'], {
     cwd: ROOT,
     stdio: 'inherit',
+    timeout: 60000,
   });
 }
 
