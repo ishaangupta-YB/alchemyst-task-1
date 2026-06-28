@@ -17,6 +17,7 @@
     "test:setsid-guard": "node scripts/test-setsid-guard.js",
     "test:redirect-guard": "node scripts/test-redirect-guard.js",
     "test:nohup-guard": "node scripts/test-nohup-guard.js",
+    "test:start-all-teardown": "node scripts/test-start-all-teardown.js",
     "test:all": "node scripts/test-all.js",
     "postinstall": "cd agent-server && npm install",
     "build:backend": "cd agent-server && npm run build",

@@ -20,6 +20,7 @@ const steps = [
   ['npm', ['run', 'test:smoke'], 'foreground smoke test'],
   ['npm', ['run', 'test:daemon'], 'background daemon regression test'],
   ['npm', ['run', 'test:stuck-recovery'], 'stuck-iteration recovery regression test'],
+  ['npm', ['run', 'test:start-all-teardown'], 'foreground launcher child-teardown regression test'],
 ];
 
 const STEP_TIMEOUT_MS = parseInt(process.env.TEST_ALL_STEP_TIMEOUT_MS || '600000', 10);

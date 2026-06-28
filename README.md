@@ -179,8 +179,9 @@ npm run test:daemon          # End-to-end: starts/stops the background daemon an
 npm run test:stuck-recovery  # Regression: seeds the legacy `setsid` pid/log files and verifies start:all:bg cleans them up
 npm run test:setsid-guard    # Regression: reproduces the stuck `setsid` invocation and verifies the TTY guard rejects it immediately
 npm run test:redirect-guard  # Regression: reproduces the exact bare-redirect `&` background command that hung iteration 36
-npm run test:nohup-guard     # Regression: verifies the `nohup ... &` background variant is also rejected immediately
-npm run test:all             # Runs all of the above verification steps sequentially
+npm run test:nohup-guard        # Regression: verifies the `nohup ... &` background variant is also rejected immediately
+npm run test:start-all-teardown # Regression: kills the backend under `npm run start:all` and verifies the UI server is cleaned up too
+npm run test:all                # Runs all of the above verification steps sequentially
 ```
 
 ---

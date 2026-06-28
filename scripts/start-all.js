@@ -110,13 +110,16 @@ function waitForHealth(url, timeoutMs = 120000) {
 }
 
 function start(name, command, args, options) {
+  // Run each child in its own process group so we can signal the whole subtree
+  // (npm wrapper -> node script -> actual server) without killing ourselves.
   const child = spawn(command, args, {
     stdio: 'inherit',
+    detached: true,
     ...options,
   });
   child.on('error', (err) => {
     console.error(`[${name}] failed to start:`, err.message);
-    process.exit(1);
+    finalizeShutdown(1);
   });
   return child;
 }
@@ -139,14 +142,22 @@ function finalizeShutdown(exitCode) {
   if (shuttingDown) return;
   shuttingDown = true;
 
-  backend.kill('SIGTERM');
+  try {
+    process.kill(-backend.pid, 'SIGTERM');
+  } catch {
+    // ignore
+  }
   if (frontend) {
-    frontend.kill('SIGTERM');
+    try {
+      process.kill(-frontend.pid, 'SIGTERM');
+    } catch {
+      // ignore
+    }
   }
 
   let remaining = 2;
-  if (backend.exitCode !== null || backend.signalCode !== null) remaining--;
-  if (!frontend || frontend.exitCode !== null || frontend.signalCode !== null) remaining--;
+  if (!backend.pid || backend.exitCode !== null || backend.signalCode !== null) remaining--;
+  if (!frontend || !frontend.pid || frontend.exitCode !== null || frontend.signalCode !== null) remaining--;
 
   if (remaining <= 0) {
     process.exit(exitCode);
@@ -154,10 +165,10 @@ function finalizeShutdown(exitCode) {
 
   const timer = setTimeout(() => {
     try {
-      backend.kill('SIGKILL');
+      process.kill(-backend.pid, 'SIGKILL');
     } catch {}
     try {
-      if (frontend) frontend.kill('SIGKILL');
+      if (frontend) process.kill(-frontend.pid, 'SIGKILL');
     } catch {}
     process.exit(exitCode);
   }, 10000);
