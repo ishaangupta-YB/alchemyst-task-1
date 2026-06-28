@@ -92,7 +92,7 @@ npm run start:all   # builds the backend/UI, starts both services, stops both on
    npm run stop:all:bg    # cleanly stops the daemon and clears the pidfile
    ```
 
-   `start:all:bg` uses a controlled Node `spawn` with a pidfile and log file rather than the ad-hoc `setsid bash -c '...' &` pattern, so the services are easy to locate and stop without leaking processes. You can verify the full daemon lifecycle with `npm run test:daemon`.
+   `start:all:bg` uses a controlled Node `spawn` with a pidfile and log file rather than the ad-hoc `bash -c '...' &` / `setsid` background patterns, so the services are easy to locate and stop without leaking processes. You can verify the full daemon lifecycle with `npm run test:daemon`.
 
 The console first checks `/api/health`, then auto-connects to `/ws` only when the agent backend is reachable. The custom server proxies `/ws` to `ws://localhost:4747/ws`, so only port `3000` needs to be reachable.
 
@@ -178,6 +178,7 @@ npm run test:smoke           # End-to-end: starts backend + UI in the foreground
 npm run test:daemon          # End-to-end: starts/stops the background daemon and verifies no leaked ports or pidfile
 npm run test:stuck-recovery  # Regression: seeds the legacy `setsid` pid/log files and verifies start:all:bg cleans them up
 npm run test:setsid-guard    # Regression: reproduces the stuck `setsid` invocation and verifies the TTY guard rejects it immediately
+npm run test:redirect-guard  # Regression: reproduces the exact bare-redirect `&` background command that hung iteration 36
 npm run test:all             # Runs all of the above verification steps sequentially
 ```
 

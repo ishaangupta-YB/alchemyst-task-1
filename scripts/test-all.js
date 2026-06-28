@@ -13,6 +13,7 @@ const ROOT = process.cwd();
 
 const steps = [
   ['npm', ['run', 'test:setsid-guard'], 'setsid guard regression test'],
+  ['npm', ['run', 'test:redirect-guard'], 'redirect guard regression test'],
   ['npm', ['test'], 'Jest unit tests'],
   ['npm', ['run', 'build'], 'Next.js production build'],
   ['npm', ['run', 'test:smoke'], 'foreground smoke test'],
