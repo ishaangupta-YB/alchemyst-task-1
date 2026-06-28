@@ -9,9 +9,9 @@ const { createServer, get } = require('http');
 const { parse } = require('url');
 const { readFileSync } = require('fs');
 const { join } = require('path');
-const { execSync } = require('child_process');
 const next = require('next');
 const WebSocket = require('ws');
+const { isProductionBuildFresh } = require('./scripts/build-id');
 
 const dev = process.env.NODE_ENV !== 'production';
 const port = parseInt(process.env.PORT || '3000', 10);
@@ -85,23 +85,13 @@ app.prepare().then(async () => {
       );
       process.exit(1);
     }
-    try {
-      const head = execSync('git rev-parse HEAD', {
-        timeout: 5000,
-        stdio: ['pipe', 'pipe', 'ignore'],
-      })
-        .toString()
-        .trim();
-      if (head !== buildId && !head.startsWith(buildId) && !buildId.startsWith(head)) {
-        console.error(
-          `FATAL: Production build id (${buildId}) does not match the current git HEAD (${head}). ` +
-            'The bundle in .next is stale and may still contain the old WebSocket client code. ' +
-            'Run `npm run build` (or `npm run start`) to rebuild before serving in production.',
-        );
-        process.exit(1);
-      }
-    } catch {
-      // git not available; ignore and keep running
+    if (!isProductionBuildFresh(buildId)) {
+      console.error(
+        `FATAL: Production build id (${buildId}) is stale relative to the current source tree. ` +
+          'The bundle in .next may still contain the old WebSocket client code. ' +
+          'Run `npm run build` (or `npm run start`) to rebuild before serving in production.',
+      );
+      process.exit(1);
     }
   }
 
