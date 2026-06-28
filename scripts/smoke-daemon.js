@@ -12,7 +12,7 @@
  * &` pattern that left a stuck background process and caused the orchestrator
  * to abort the previous run.
  */
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFileSync, execSync } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
@@ -53,6 +53,34 @@ async function ensurePortsFree() {
   if (backendListening || uiListening) {
     throw new Error(
       `Ports are already in use: backend=${backendListening} ui=${uiListening}`,
+    );
+  }
+}
+
+function getGitHead() {
+  try {
+    return execSync('git rev-parse HEAD', {
+      timeout: 5000,
+      stdio: ['pipe', 'pipe', 'ignore'],
+    })
+      .toString()
+      .trim();
+  } catch {
+    return null;
+  }
+}
+
+function assertBuildIdMatchesHead(health) {
+  const head = getGitHead();
+  if (!head || !health.buildId) return;
+  if (
+    head !== health.buildId &&
+    !head.startsWith(health.buildId) &&
+    !health.buildId.startsWith(head)
+  ) {
+    throw new Error(
+      `Production BUILD_ID (${health.buildId}) does not match current git HEAD (${head}). ` +
+        'Run a fresh build before running the daemon smoke test.',
     );
   }
 }
@@ -214,6 +242,7 @@ async function main() {
   let health;
   try {
     health = await waitForHealth(UI_HEALTH_URL, STARTUP_TIMEOUT_MS);
+    assertBuildIdMatchesHead(health);
     console.log('[daemon-smoke] UI is ready:', JSON.stringify(health));
 
     await runWsSmoke(WS_URL);

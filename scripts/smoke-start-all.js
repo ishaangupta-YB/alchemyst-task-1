@@ -10,7 +10,7 @@
  * This is intentionally a foreground, self-cleaning test so it can be run from
  * CI / verification scripts without leaking background processes.
  */
-const { spawn } = require('child_process');
+const { spawn, execSync } = require('child_process');
 const fs = require('fs');
 const net = require('net');
 const http = require('http');
@@ -226,6 +226,34 @@ async function assertPortsFreeAfterShutdown() {
   throw new Error('Ports 3000 and/or 4747 are still listening after shutdown');
 }
 
+function getGitHead() {
+  try {
+    return execSync('git rev-parse HEAD', {
+      timeout: 5000,
+      stdio: ['pipe', 'pipe', 'ignore'],
+    })
+      .toString()
+      .trim();
+  } catch {
+    return null;
+  }
+}
+
+function assertBuildIdMatchesHead(health) {
+  const head = getGitHead();
+  if (!head || !health.buildId) return;
+  if (
+    head !== health.buildId &&
+    !head.startsWith(health.buildId) &&
+    !health.buildId.startsWith(head)
+  ) {
+    throw new Error(
+      `Production BUILD_ID (${health.buildId}) does not match current git HEAD (${head}). ` +
+        'Run a fresh build before smoke-testing.',
+    );
+  }
+}
+
 async function main() {
   console.log('[smoke] verifying ports are free');
   await ensurePortsFree();
@@ -248,6 +276,7 @@ async function main() {
 
     await waitForPort(UI_PORT, STARTUP_TIMEOUT_MS);
     const health = await waitForHealth(UI_HEALTH_URL, STARTUP_TIMEOUT_MS);
+    assertBuildIdMatchesHead(health);
     console.log('[smoke] UI is ready:', JSON.stringify(health));
 
     await runWsSmoke(WS_URL);
