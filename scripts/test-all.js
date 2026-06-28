@@ -9,8 +9,11 @@
  * run.
  */
 const { spawnSync } = require('child_process');
+const net = require('net');
 
 const ROOT = process.cwd();
+const UI_PORT = process.env.PORT || '3000';
+const BACKEND_PORT = 4747;
 
 // Number of Jest tests observed at the last green verification. This guards
 // against a whole suite or test file being silently skipped while still
@@ -39,14 +42,39 @@ function assertTestCount(label, output) {
   const passed = parseInt(match[1], 10);
   const total = parseInt(match[2], 10);
   if (passed !== total) {
+    throw new Error(`${label}: not all tests passed (${passed}/${total})`);
+  }
+  if (total !== EXPECTED_JEST_TEST_COUNT) {
     throw new Error(
-      `${label}: not all tests passed (${passed}/${total})`,
+      `${label}: expected exactly ${EXPECTED_JEST_TEST_COUNT} tests, but ${total} ran; ` +
+        'a test file may have been skipped or duplicated.',
     );
   }
-  if (total < EXPECTED_JEST_TEST_COUNT) {
+}
+
+function isPortListening(port, timeoutMs = 1000) {
+  return new Promise((resolve) => {
+    const socket = new net.Socket();
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once('error', () => resolve(false));
+    socket.once('timeout', () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.connect(port, '127.0.0.1');
+  });
+}
+
+async function assertPortsFree() {
+  const backend = await isPortListening(BACKEND_PORT);
+  const ui = await isPortListening(UI_PORT);
+  if (backend || ui) {
     throw new Error(
-      `${label}: expected at least ${EXPECTED_JEST_TEST_COUNT} tests, but only ${total} ran; ` +
-        'a test file may have been skipped silently.',
+      `Ports are still in use after cleanup: backend=${backend} ui=${ui}`,
     );
   }
 }
@@ -65,56 +93,67 @@ function cleanup() {
   });
 }
 
-let failedStep = null;
-let exitCode = 0;
+async function main() {
+  let failedStep = null;
+  let exitCode = 0;
 
-cleanup();
+  cleanup();
+  await assertPortsFree();
 
-for (const [command, args, label] of steps) {
-  console.log(`\n[test:all] running: ${label} (timeout ${STEP_TIMEOUT_MS}ms)`);
+  for (const [command, args, label] of steps) {
+    console.log(`\n[test:all] running: ${label} (timeout ${STEP_TIMEOUT_MS}ms)`);
 
-  const isJest = label === 'Jest unit tests';
-  const result = spawnSync(command, args, {
-    cwd: ROOT,
-    stdio: isJest ? 'pipe' : 'inherit',
-    timeout: STEP_TIMEOUT_MS,
-  });
+    const isJest = label === 'Jest unit tests';
+    const result = spawnSync(command, args, {
+      cwd: ROOT,
+      stdio: isJest ? 'pipe' : 'inherit',
+      timeout: STEP_TIMEOUT_MS,
+    });
 
-  if (result.error && result.error.code === 'ETIMEDOUT') {
-    failedStep = `${label} (timed out after ${STEP_TIMEOUT_MS}ms)`;
-    exitCode = 124;
-    break;
-  }
-
-  if (result.status !== 0 || result.error) {
-    if (isJest && result.stdout) process.stdout.write(result.stdout);
-    if (isJest && result.stderr) process.stderr.write(result.stderr);
-    failedStep = label;
-    exitCode = result.status ?? 1;
-    break;
-  }
-
-  if (isJest) {
-    const stdout = result.stdout ? result.stdout.toString() : '';
-    const stderr = result.stderr ? result.stderr.toString() : '';
-    process.stdout.write(stdout);
-    process.stderr.write(stderr);
-    try {
-      assertTestCount(label, stdout + stderr);
-    } catch (err) {
-      failedStep = err.message;
-      exitCode = 1;
+    if (result.error && result.error.code === 'ETIMEDOUT') {
+      failedStep = `${label} (timed out after ${STEP_TIMEOUT_MS}ms)`;
+      exitCode = 124;
       break;
     }
+
+    if (result.status !== 0 || result.error) {
+      if (isJest && result.stdout) process.stdout.write(result.stdout);
+      if (isJest && result.stderr) process.stderr.write(result.stderr);
+      failedStep = label;
+      exitCode = result.status ?? 1;
+      break;
+    }
+
+    if (isJest) {
+      const stdout = result.stdout ? result.stdout.toString() : '';
+      const stderr = result.stderr ? result.stderr.toString() : '';
+      process.stdout.write(stdout);
+      process.stderr.write(stderr);
+      try {
+        assertTestCount(label, stdout + stderr);
+      } catch (err) {
+        failedStep = err.message;
+        exitCode = 1;
+        break;
+      }
+    }
   }
+
+  cleanup();
+  await assertPortsFree();
+
+  if (failedStep) {
+    console.error(`\n[test:all] FAIL: ${failedStep} exited with code ${exitCode}`);
+  } else {
+    console.log('\n[test:all] PASS: all verification steps completed successfully');
+  }
+
+  return exitCode;
 }
 
-cleanup();
-
-if (failedStep) {
-  console.error(`\n[test:all] FAIL: ${failedStep} exited with code ${exitCode}`);
-} else {
-  console.log('\n[test:all] PASS: all verification steps completed successfully');
-}
-
-process.exit(exitCode);
+main()
+  .then((code) => process.exit(code))
+  .catch((err) => {
+    console.error('\n[test:all] FAIL:', err.message);
+    process.exit(1);
+  });
