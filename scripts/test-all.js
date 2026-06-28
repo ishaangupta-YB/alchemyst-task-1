@@ -12,6 +12,12 @@ const { spawnSync } = require('child_process');
 
 const ROOT = process.cwd();
 
+// Number of Jest tests observed at the last green verification. This guards
+// against a whole suite or test file being silently skipped while still
+// exiting 0, which would otherwise make test:all report PASS with less
+// coverage than expected.
+const EXPECTED_JEST_TEST_COUNT = 131;
+
 const steps = [
   ['npm', ['run', 'test:setsid-guard'], 'setsid guard regression test'],
   ['npm', ['run', 'test:redirect-guard'], 'redirect guard regression test'],
@@ -24,6 +30,26 @@ const steps = [
   ['npm', ['run', 'test:stuck-recovery'], 'stuck-iteration recovery regression test'],
   ['npm', ['run', 'test:start-all-teardown'], 'foreground launcher child-teardown regression test'],
 ];
+
+function assertTestCount(label, output) {
+  const match = output.match(/Tests:\s+(\d+)\s+passed,\s+(\d+)\s+total/);
+  if (!match) {
+    throw new Error(`${label}: could not find Jest test count in output`);
+  }
+  const passed = parseInt(match[1], 10);
+  const total = parseInt(match[2], 10);
+  if (passed !== total) {
+    throw new Error(
+      `${label}: not all tests passed (${passed}/${total})`,
+    );
+  }
+  if (total < EXPECTED_JEST_TEST_COUNT) {
+    throw new Error(
+      `${label}: expected at least ${EXPECTED_JEST_TEST_COUNT} tests, but only ${total} ran; ` +
+        'a test file may have been skipped silently.',
+    );
+  }
+}
 
 const STEP_TIMEOUT_MS = parseInt(process.env.TEST_ALL_STEP_TIMEOUT_MS || '600000', 10);
 
@@ -46,9 +72,11 @@ cleanup();
 
 for (const [command, args, label] of steps) {
   console.log(`\n[test:all] running: ${label} (timeout ${STEP_TIMEOUT_MS}ms)`);
+
+  const isJest = label === 'Jest unit tests';
   const result = spawnSync(command, args, {
     cwd: ROOT,
-    stdio: 'inherit',
+    stdio: isJest ? 'pipe' : 'inherit',
     timeout: STEP_TIMEOUT_MS,
   });
 
@@ -59,9 +87,25 @@ for (const [command, args, label] of steps) {
   }
 
   if (result.status !== 0 || result.error) {
+    if (isJest && result.stdout) process.stdout.write(result.stdout);
+    if (isJest && result.stderr) process.stderr.write(result.stderr);
     failedStep = label;
     exitCode = result.status ?? 1;
     break;
+  }
+
+  if (isJest) {
+    const stdout = result.stdout ? result.stdout.toString() : '';
+    const stderr = result.stderr ? result.stderr.toString() : '';
+    process.stdout.write(stdout);
+    process.stderr.write(stderr);
+    try {
+      assertTestCount(label, stdout + stderr);
+    } catch (err) {
+      failedStep = err.message;
+      exitCode = 1;
+      break;
+    }
   }
 }
 
