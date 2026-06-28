@@ -93,10 +93,12 @@ app.prepare().then(async () => {
         .toString()
         .trim();
       if (head !== buildId && !head.startsWith(buildId) && !buildId.startsWith(head)) {
-        console.warn(
-          `⚠️  Production build id (${buildId}) does not match the current git HEAD (${head}). ` +
-            'The running bundle may be stale — run `npm run build` to rebuild.',
+        console.error(
+          `FATAL: Production build id (${buildId}) does not match the current git HEAD (${head}). ` +
+            'The bundle in .next is stale and may still contain the old WebSocket client code. ' +
+            'Run `npm run build` (or `npm run start`) to rebuild before serving in production.',
         );
+        process.exit(1);
       }
     } catch {
       // git not available; ignore and keep running
