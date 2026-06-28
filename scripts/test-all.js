@@ -14,6 +14,7 @@ const net = require('net');
 const ROOT = process.cwd();
 const UI_PORT = process.env.PORT || '3000';
 const BACKEND_PORT = 4747;
+const AGENT_SERVER_INTEGRATION_PORT = 4748;
 
 // Number of Jest tests and suites observed at the last green verification.
 // These guards catch a whole suite or test file being silently skipped while
@@ -114,9 +115,10 @@ function isPortListening(port, timeoutMs = 1000) {
 async function assertPortsFree() {
   const backend = await isPortListening(BACKEND_PORT);
   const ui = await isPortListening(UI_PORT);
-  if (backend || ui) {
+  const integration = await isPortListening(AGENT_SERVER_INTEGRATION_PORT);
+  if (backend || ui || integration) {
     throw new Error(
-      `Ports are still in use after cleanup: backend=${backend} ui=${ui}`,
+      `Ports are still in use after cleanup: backend=${backend} ui=${ui} agent-server-integration=${integration}`,
     );
   }
 }
@@ -126,7 +128,7 @@ const STEP_TIMEOUT_MS = parseInt(process.env.TEST_ALL_STEP_TIMEOUT_MS || '600000
 function cleanup() {
   console.log('\n[test:all] cleaning any existing or leftover background processes');
   // stop:all:bg handles the normal pidfile, legacy /tmp/startall.* files, and
-  // kills any remaining listeners on ports 3000/4747 via fuser. It exits 0 when
+  // kills any remaining listeners on ports 3000/4747/4748 via fuser. It exits 0 when
   // nothing needs to be cleaned, so this is safe to run as both pre/post flight.
   spawnSync('npm', ['run', 'stop:all:bg'], {
     cwd: ROOT,
