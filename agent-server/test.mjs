@@ -6,7 +6,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = 4748;
+const PORT = parseInt(process.env.AGENT_SERVER_TEST_PORT || '4748', 10);
 const WS_URL = `ws://localhost:${PORT}/ws`;
 const HTTP_URL = `http://localhost:${PORT}`;
 

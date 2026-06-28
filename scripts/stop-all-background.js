@@ -9,7 +9,10 @@ const net = require('net');
 
 const PID_PATH = process.env.START_ALL_PID || '/tmp/agent-console-start-all.pid';
 const SHUTDOWN_TIMEOUT_MS = Number(process.env.STOP_ALL_TIMEOUT_MS || '15000');
-const AGENT_SERVER_INTEGRATION_PORT = 4748;
+const AGENT_SERVER_INTEGRATION_PORT = parseInt(
+  process.env.AGENT_SERVER_INTEGRATION_PORT || '4748',
+  10,
+);
 
 // Legacy paths used by the stuck `setsid bash -c 'npm run start:all ...' &` run.
 const LEGACY_PID_PATH = '/tmp/startall.pid';

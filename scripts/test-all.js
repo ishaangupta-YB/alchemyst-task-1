@@ -14,7 +14,10 @@ const net = require('net');
 const ROOT = process.cwd();
 const UI_PORT = process.env.PORT || '3000';
 const BACKEND_PORT = 4747;
-const AGENT_SERVER_INTEGRATION_PORT = 4748;
+const AGENT_SERVER_INTEGRATION_PORT = parseInt(
+  process.env.AGENT_SERVER_INTEGRATION_PORT || '4748',
+  10,
+);
 
 // Number of Jest tests and suites observed at the last green verification.
 // These guards catch a whole suite or test file being silently skipped while
@@ -154,6 +157,13 @@ async function main() {
       cwd: ROOT,
       stdio: shouldPipe ? 'pipe' : 'inherit',
       timeout: STEP_TIMEOUT_MS,
+      env:
+        label === 'agent-server integration test'
+          ? {
+              ...process.env,
+              AGENT_SERVER_TEST_PORT: String(AGENT_SERVER_INTEGRATION_PORT),
+            }
+          : process.env,
     });
 
     if (result.error && result.error.code === 'ETIMEDOUT') {
