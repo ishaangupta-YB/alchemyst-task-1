@@ -19,6 +19,8 @@ const steps = [
   ['npm', ['run', 'test:stuck-recovery'], 'stuck-iteration recovery regression test'],
 ];
 
+const STEP_TIMEOUT_MS = parseInt(process.env.TEST_ALL_STEP_TIMEOUT_MS || '600000', 10);
+
 function cleanup() {
   console.log('\n[test:all] cleaning any existing or leftover background processes');
   // stop:all:bg handles the normal pidfile, legacy /tmp/startall.* files, and
@@ -36,11 +38,18 @@ let exitCode = 0;
 cleanup();
 
 for (const [command, args, label] of steps) {
-  console.log(`\n[test:all] running: ${label}`);
+  console.log(`\n[test:all] running: ${label} (timeout ${STEP_TIMEOUT_MS}ms)`);
   const result = spawnSync(command, args, {
     cwd: ROOT,
     stdio: 'inherit',
+    timeout: STEP_TIMEOUT_MS,
   });
+
+  if (result.error && result.error.code === 'ETIMEDOUT') {
+    failedStep = `${label} (timed out after ${STEP_TIMEOUT_MS}ms)`;
+    exitCode = 124;
+    break;
+  }
 
   if (result.status !== 0 || result.error) {
     failedStep = label;
