@@ -12,6 +12,7 @@
     "start:all:bg": "node scripts/start-all-background.js",
     "stop:all:bg": "node scripts/stop-all-background.js",
     "test:smoke": "node scripts/smoke-start-all.js",
+    "test:smoke:chaos": "node scripts/smoke-chaos.js",
     "test:daemon": "node scripts/smoke-daemon.js",
     "test:stuck-recovery": "node scripts/test-stuck-recovery.js",
     "test:setsid-guard": "node scripts/test-setsid-guard.js",
