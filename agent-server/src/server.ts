@@ -69,9 +69,14 @@ export class AgentServer {
   // ── Tool ACK tracking ─────────────────────────────────────
   private pendingAcks: Map<string, { resolve: () => void; timeout: ReturnType<typeof setTimeout> }> = new Map();
   /** Every tool call id emitted by this server instance. Late/duplicate
-   * TOOL_ACKs for known ids are accepted after reconnects instead of being
-   * logged as unexpected. */
+   * acknowledgements for known ids are accepted after reconnects instead of
+   * being logged as unexpected. */
   private toolCallIds: Set<string> = new Set();
+  /** Tool call ids for which a TOOL_ACK arrived before `waitForAck` had a
+   * chance to register its pending timer. This can happen in chaos mode when a
+   * latency-spiked TOOL_CALL is acked by the client before the server's event
+   * loop reaches the post-send acknowledgement waiter. */
+  private earlyToolAcks: Set<string> = new Set();
 
   // ── Streaming state ───────────────────────────────────────
   private isStreaming: boolean = false;
@@ -344,6 +349,11 @@ export class AgentServer {
       // Duplicate or late ack after a timeout/reconnect — the client did send
       // it, so treat it as a successful ack rather than a violation.
       this.logClient("TOOL_ACK", { call_id: callId }, "ok");
+      // Remember that we already saw the ack so a subsequent `waitForAck`
+      // (which can be entered after a chaos-engine delay yields the event loop)
+      // resolves immediately instead of waiting for a timeout that would be
+      // logged as a false protocol violation.
+      this.earlyToolAcks.add(callId);
     } else {
       this.logClient("TOOL_ACK", { call_id: callId }, "unexpected");
     }
@@ -580,6 +590,14 @@ export class AgentServer {
   // ─────────────────────────────────────────────────────────
 
   private waitForAck(callId: string, ws: WebSocket): Promise<void> {
+    // An ack may have arrived before we could register the waiter (e.g. the
+    // client acked a TOOL_CALL while the chaos engine was still delaying it).
+    // Resolve instantly in that case and avoid a spurious timeout violation.
+    if (this.earlyToolAcks.has(callId)) {
+      this.earlyToolAcks.delete(callId);
+      return Promise.resolve();
+    }
+
     return new Promise<void>((resolve) => {
       const timeout = setTimeout(() => {
         if (this.pendingAcks.has(callId)) {
@@ -647,6 +665,7 @@ export class AgentServer {
     this.eventHistory = [];
     this.clientLog = [];
     this.missedPongs = 0;
+    this.earlyToolAcks.clear();
     if (this.chaosEngine) {
       this.chaosEngine.reset();
     }
