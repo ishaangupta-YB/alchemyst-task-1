@@ -42,7 +42,7 @@ if (
 // These guards catch a whole suite or test file being silently skipped while
 // still exiting 0, which would otherwise make test:all report PASS with less
 // coverage than expected.
-const EXPECTED_JEST_TEST_COUNT = 131;
+const EXPECTED_JEST_TEST_COUNT = 132;
 const EXPECTED_JEST_SUITE_COUNT = 9;
 
 // Integration assertions observed at the last green agent-server verification.

@@ -307,9 +307,12 @@ export class AgentServer {
     }
 
     // A PONG for a known challenge that is not the current one is a delayed or
-    // replayed response (common after RESUME). Do not clear the current ping.
+    // replayed response (common after RESUME or chaos latency). Clearing the
+    // missed-pong counter here prevents false connection termination when the
+    // client was alive but its response was simply queued behind other traffic.
     if (this.pingChallenges.has(echo)) {
       this.logClient("PONG", { echo, expected: this.pendingPing.challenge, latency_ms: latency }, "ok");
+      this.missedPongs = 0;
       return;
     }
 
