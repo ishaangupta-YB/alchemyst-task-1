@@ -190,13 +190,14 @@ npm run test:agent-server    # Mock backend integration tests (connect, stream, 
 npm run build        # Strict TypeScript/production build of the Next.js UI
 npm run test:smoke           # End-to-end: starts backend + UI in the foreground, proxies a USER_MESSAGE via /ws, then shuts both down cleanly
 npm run test:smoke:chaos     # End-to-end chaos-mode regression: runs the backend with random delays/drops/duplicates through the UI proxy and asserts zero protocol violations
+npm run test:docker:chaos    # Docker chaos-mode regression: builds the agent-server image and runs the chaos client against the containerised backend
 npm run test:daemon          # End-to-end: starts/stops the background daemon and verifies no leaked ports or pidfile
 npm run test:stuck-recovery  # Regression: seeds the legacy `setsid` pid/log files and verifies start:all:bg cleans them up
 npm run test:setsid-guard    # Regression: reproduces the stuck `setsid` invocation and verifies the TTY guard rejects it immediately
 npm run test:redirect-guard  # Regression: reproduces the exact bare-redirect `&` background command that hung iteration 36
 npm run test:nohup-guard        # Regression: verifies the `nohup ... &` background variant is also rejected immediately
 npm run test:start-all-teardown # Regression: kills the backend under `npm run start:all` and verifies the UI server is cleaned up too
-npm run test:all                # Runs all of the above verification steps sequentially
+npm run test:all                # Runs all of the above verification steps sequentially, plus the agent-server chaos regression test
 ```
 
 ---

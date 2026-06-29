@@ -250,9 +250,11 @@ async function main() {
       runStep('npm', ['run', 'build:backend'], 'agent-server TypeScript build'),
     ]);
 
-    // The agent-server integration test needs the backend build, but not the
-    // Next.js build. Run them in parallel to save another ~15s.
-    const [agentResult] = await Promise.all([
+    // The agent-server integration and chaos tests need the backend build,
+    // but not the Next.js build. Run all three in parallel to stay within the
+    // default shell timeout; the chaos test uses a distinct port.
+    const CHAOS_PORT = 4749;
+    const [agentResult, chaosResult] = await Promise.all([
       runStep('npm', ['run', 'test:agent-server'], 'agent-server integration test', {
         env: {
           ...process.env,
@@ -263,12 +265,32 @@ async function main() {
         capture: true,
         stream: true,
       }),
+      runStep('npm', ['run', 'test:agent-server:chaos'], 'agent-server chaos regression test', {
+        env: {
+          ...process.env,
+          AGENT_SERVER_CHAOS_PORT: String(CHAOS_PORT),
+          AGENT_SERVER_CHAOS_TRIALS: '2',
+          AGENT_SERVER_CHAOS_TRIAL_MS: '6000',
+          AGENT_SERVER_HEARTBEAT_INTERVAL_MS: '1500',
+          AGENT_SERVER_PONG_TIMEOUT_MS: '1000',
+          AGENT_SERVER_TOKEN_DELAY_MS: '5',
+          AGENT_SERVER_TOOL_EXEC_DELAY_MS: '50',
+          AGENT_SERVER_TOOL_RESUME_DELAY_MS: '50',
+        },
+        capture: true,
+        stream: true,
+      }),
       runStep('npm', ['run', 'build'], 'Next.js production build', { stream: true }),
     ]);
     assertAgentServerCount(
       'agent-server integration test',
       agentResult.stdout + agentResult.stderr,
     );
+    if (!(chaosResult.stdout + chaosResult.stderr).includes('passed with zero violations')) {
+      throw new Error(
+        'agent-server chaos regression test did not report zero violations',
+      );
+    }
 
     // Lifecycle tests manage the same ports and must stay serial.
     await runStep('npm', ['run', 'test:smoke'], 'foreground smoke test');

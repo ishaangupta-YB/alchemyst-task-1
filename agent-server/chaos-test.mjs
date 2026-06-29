@@ -15,6 +15,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const EXTERNAL = process.env.AGENT_SERVER_CHAOS_EXTERNAL === "true";
 const PORT = parseInt(process.env.AGENT_SERVER_CHAOS_PORT || '4749', 10);
 const WS_URL = `ws://localhost:${PORT}/ws`;
 const HTTP_URL = `http://localhost:${PORT}`;
@@ -159,8 +160,6 @@ async function runTrial(trial) {
 }
 
 async function main() {
-  console.log("Starting agent-server chaos integration tests...");
-
   const env = {
     ...process.env,
     AGENT_SERVER_HEARTBEAT_INTERVAL_MS: process.env.AGENT_SERVER_HEARTBEAT_INTERVAL_MS || "3000",
@@ -170,28 +169,34 @@ async function main() {
     AGENT_SERVER_TOOL_RESUME_DELAY_MS: process.env.AGENT_SERVER_TOOL_RESUME_DELAY_MS || "50",
   };
 
-  const server = spawn("node", ["dist/index.js", "--port", String(PORT), "--mode", "chaos"], {
-    cwd: __dirname,
-    env,
-    stdio: "pipe",
-  });
+  let server;
+  if (EXTERNAL) {
+    console.log(`Running chaos trials against external agent server at ${HTTP_URL}...`);
+  } else {
+    console.log("Starting agent-server chaos integration tests...");
+    server = spawn("node", ["dist/index.js", "--port", String(PORT), "--mode", "chaos"], {
+      cwd: __dirname,
+      env,
+      stdio: "pipe",
+    });
 
-  let serverOutput = "";
-  server.stdout.on("data", (d) => {
-    const line = d.toString();
-    serverOutput += line;
-    // Print chaos-specific lines so the output stays readable and useful.
-    for (const segment of line.split("\n")) {
-      if (segment.includes("[chaos]") || segment.includes("Dropping connection") || segment.includes("Resume from")) {
-        console.log(`  [server] ${segment.trim()}`);
+    let serverOutput = "";
+    server.stdout.on("data", (d) => {
+      const line = d.toString();
+      serverOutput += line;
+      // Print chaos-specific lines so the output stays readable and useful.
+      for (const segment of line.split("\n")) {
+        if (segment.includes("[chaos]") || segment.includes("Dropping connection") || segment.includes("Resume from")) {
+          console.log(`  [server] ${segment.trim()}`);
+        }
       }
-    }
-  });
-  server.stderr.on("data", (d) => {
-    const line = d.toString();
-    serverOutput += line;
-    console.log(`  [server err] ${line.trim()}`);
-  });
+    });
+    server.stderr.on("data", (d) => {
+      const line = d.toString();
+      serverOutput += line;
+      console.log(`  [server err] ${line.trim()}`);
+    });
+  }
 
   try {
     await waitForReady();
@@ -223,11 +228,11 @@ async function main() {
     }
     console.log("═".repeat(50));
 
-    server.kill("SIGTERM");
+    if (server) server.kill("SIGTERM");
     process.exit(totalViolations > 0 ? 1 : 0);
   } catch (err) {
     console.error("\nTest runner error:", err);
-    server.kill("SIGTERM");
+    if (server) server.kill("SIGTERM");
     process.exit(1);
   }
 }
