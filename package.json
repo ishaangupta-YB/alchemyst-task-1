@@ -22,6 +22,7 @@
     "test:start-all-teardown": "node scripts/test-start-all-teardown.js",
     "test:agent-server": "cd agent-server && node test.mjs",
     "test:agent-server:chaos": "cd agent-server && npm run test:chaos",
+    "test:controller:chaos": "npm run build:backend && jest --testMatch='**/controller-chaos.integration.ts'",
     "typecheck": "tsc --noEmit",
     "test:all": "node scripts/test-all.js",
     "postinstall": "cd agent-server && npm install",

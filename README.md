@@ -190,6 +190,7 @@ npm run test:agent-server    # Mock backend integration tests (connect, stream, 
 npm run build        # Strict TypeScript/production build of the Next.js UI
 npm run test:smoke           # End-to-end: starts backend + UI in the foreground, proxies a USER_MESSAGE via /ws, then shuts both down cleanly
 npm run test:smoke:chaos     # End-to-end chaos-mode regression: runs the backend with random delays/drops/duplicates through the UI proxy and asserts zero protocol violations
+npm run test:controller:chaos # Controller chaos-mode regression: drives the real browser AgentController against the chaos backend and asserts no controller or server violations
 npm run test:docker:chaos    # Docker chaos-mode regression: builds the agent-server image and runs the chaos client against the containerised backend
 npm run test:daemon          # End-to-end: starts/stops the background daemon and verifies no leaked ports or pidfile
 npm run test:stuck-recovery  # Regression: seeds the legacy `setsid` pid/log files and verifies start:all:bg cleans them up

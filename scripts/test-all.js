@@ -14,6 +14,7 @@ const {
   UI_PORT,
   BACKEND_PORT,
   AGENT_SERVER_INTEGRATION_PORT,
+  AGENT_SERVER_CONTROLLER_CHAOS_PORT,
 } = require('./port-config');
 
 // Use faster mock-agent streaming/tool delays during verification so lifecycle
@@ -26,14 +27,11 @@ process.env.AGENT_SERVER_TOOL_RESUME_DELAY_MS = process.env.AGENT_SERVER_TOOL_RE
 
 const ROOT = process.cwd();
 
-if (
-  UI_PORT === BACKEND_PORT ||
-  UI_PORT === AGENT_SERVER_INTEGRATION_PORT ||
-  BACKEND_PORT === AGENT_SERVER_INTEGRATION_PORT
-) {
+const ALL_PORTS = [UI_PORT, BACKEND_PORT, AGENT_SERVER_INTEGRATION_PORT, AGENT_SERVER_CONTROLLER_CHAOS_PORT];
+if (new Set(ALL_PORTS).size !== ALL_PORTS.length) {
   console.error(
-    '[test:all] FAIL: UI, backend, and agent-server integration ports must be distinct. ' +
-      `Got UI=${UI_PORT}, backend=${BACKEND_PORT}, integration=${AGENT_SERVER_INTEGRATION_PORT}.`,
+    '[test:all] FAIL: UI, backend, agent-server integration and controller-chaos ports must be distinct. ' +
+      `Got UI=${UI_PORT}, backend=${BACKEND_PORT}, integration=${AGENT_SERVER_INTEGRATION_PORT}, controller-chaos=${AGENT_SERVER_CONTROLLER_CHAOS_PORT}.`,
   );
   process.exit(1);
 }
@@ -125,9 +123,10 @@ async function assertPortsFree() {
   const backend = await isPortListening(BACKEND_PORT);
   const ui = await isPortListening(UI_PORT);
   const integration = await isPortListening(AGENT_SERVER_INTEGRATION_PORT);
-  if (backend || ui || integration) {
+  const controllerChaos = await isPortListening(AGENT_SERVER_CONTROLLER_CHAOS_PORT);
+  if (backend || ui || integration || controllerChaos) {
     throw new Error(
-      `Ports are still in use after cleanup: backend=${backend} ui=${ui} agent-server-integration=${integration}`,
+      `Ports are still in use after cleanup: backend=${backend} ui=${ui} agent-server-integration=${integration} controller-chaos=${controllerChaos}`,
     );
   }
 }
@@ -250,11 +249,11 @@ async function main() {
       runStep('npm', ['run', 'build:backend'], 'agent-server TypeScript build'),
     ]);
 
-    // The agent-server integration and chaos tests need the backend build,
-    // but not the Next.js build. Run all three in parallel to stay within the
-    // default shell timeout; the chaos test uses a distinct port.
+    // The agent-server integration, chaos and controller-chaos tests need the
+    // backend build, but not the Next.js build. Run all four in parallel to
+    // stay within the default shell timeout; the chaos tests use distinct ports.
     const CHAOS_PORT = 4749;
-    const [agentResult, chaosResult] = await Promise.all([
+    const [agentResult, chaosResult, controllerChaosResult] = await Promise.all([
       runStep('npm', ['run', 'test:agent-server'], 'agent-server integration test', {
         env: {
           ...process.env,
@@ -280,6 +279,20 @@ async function main() {
         capture: true,
         stream: true,
       }),
+      runStep('npm', ['run', 'test:controller:chaos'], 'controller chaos integration test', {
+        env: {
+          ...process.env,
+          AGENT_SERVER_CONTROLLER_CHAOS_PORT: String(AGENT_SERVER_CONTROLLER_CHAOS_PORT),
+          AGENT_SERVER_CONTROLLER_CHAOS_TRIALS: '2',
+          AGENT_SERVER_HEARTBEAT_INTERVAL_MS: '1500',
+          AGENT_SERVER_PONG_TIMEOUT_MS: '1000',
+          AGENT_SERVER_TOKEN_DELAY_MS: '5',
+          AGENT_SERVER_TOOL_EXEC_DELAY_MS: '50',
+          AGENT_SERVER_TOOL_RESUME_DELAY_MS: '50',
+        },
+        capture: true,
+        stream: true,
+      }),
       runStep('npm', ['run', 'build'], 'Next.js production build', { stream: true }),
     ]);
     assertAgentServerCount(
@@ -289,6 +302,13 @@ async function main() {
     if (!(chaosResult.stdout + chaosResult.stderr).includes('passed with zero violations')) {
       throw new Error(
         'agent-server chaos regression test did not report zero violations',
+      );
+    }
+    if (
+      !(controllerChaosResult.stdout + controllerChaosResult.stderr).includes('violation-free')
+    ) {
+      throw new Error(
+        'controller chaos integration test did not report a violation-free run',
       );
     }
 

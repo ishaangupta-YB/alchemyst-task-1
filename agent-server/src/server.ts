@@ -82,6 +82,13 @@ export class AgentServer {
   private isStreaming: boolean = false;
   private streamAbortController: AbortController | null = null;
 
+  // ── Script resumption ─────────────────────────────────────
+  /** Stream id of the active turn. Kept after a disconnect so RESUME can
+   * close a stream whose execution was aborted by a chaos drop. */
+  private currentStreamId: string | null = null;
+  /** Whether the active turn has already emitted STREAM_END. */
+  private streamEnded: boolean = false;
+
   // ── Chaos ─────────────────────────────────────────────────
   private chaosEngine: ChaosEngine | null = null;
   private chaosConfig: ChaosConfig | null = null;
@@ -245,6 +252,8 @@ export class AgentServer {
     // (keep the client log — it persists across turns)
     this.seq = 0;
     this.eventHistory = [];
+    this.currentStreamId = null;
+    this.streamEnded = false;
 
     if (this.chaosEngine) {
       this.chaosEngine.reset();
@@ -274,12 +283,31 @@ export class AgentServer {
       this.rawSend(ws, msg);
     }
 
-    // If stream was in progress when connection dropped, resume it
-    // The abortStream() was called on disconnect, so the script
-    // stopped. We don't auto-resume the script — the replayed events
-    // give the client everything that was sent before the drop.
-    // For a real system you'd resume the script, but for this test
-    // server the replay is sufficient.
+    // If a chaos drop aborted the script before STREAM_END was emitted, close
+    // the stream now so the client leaves the streaming state instead of
+    // waiting forever for messages that the server will not produce.
+    if (this.currentStreamId && !this.streamEnded) {
+      const alreadyEnded = this.eventHistory.some(
+        (m) => m.type === "STREAM_END" && m.stream_id === this.currentStreamId,
+      );
+      if (!alreadyEnded) {
+        console.log(`[agent-server] Resume closing aborted stream ${this.currentStreamId}`);
+        const endMsg: ServerMessage = {
+          type: "STREAM_END",
+          seq: this.nextSeq(),
+          stream_id: this.currentStreamId,
+        };
+        this.eventHistory.push(endMsg);
+        this.sendMessage(ws, endMsg);
+        // STREAM_END may itself be held by the chaos reorder buffer; flush it.
+        if (this.chaosEngine) {
+          const trailing = this.chaosEngine.flush();
+          for (const msg of trailing) {
+            this.rawSend(ws, msg);
+          }
+        }
+      }
+    }
   }
 
   // ─────────────────────────────────────────────────────────
@@ -365,6 +393,8 @@ export class AgentServer {
 
   private async runScript(ws: WebSocket, script: typeof import("./scripts.js").RESPONSE_SCRIPTS[number]): Promise<void> {
     const streamId = `s_${randomUUID().slice(0, 8)}`;
+    this.currentStreamId = streamId;
+    this.streamEnded = false;
     const abort = new AbortController();
     this.streamAbortController = abort;
     this.isStreaming = true;
@@ -451,7 +481,8 @@ export class AgentServer {
 
       // Stream end
       if (!abort.signal.aborted && ws.readyState === WebSocket.OPEN) {
-        // Flush any remaining chaos buffer
+        // Flush any remaining chaos buffer before sending the end marker so the
+        // client receives all reordered messages prior to STREAM_END.
         if (this.chaosEngine) {
           const remaining = this.chaosEngine.flush();
           for (const msg of remaining) {
@@ -465,6 +496,24 @@ export class AgentServer {
           stream_id: streamId,
         };
         await this.sendMessage(ws, endMsg);
+
+        // STREAM_END itself may have been held in the reorder buffer. Flush any
+        // trailing messages so the stream actually terminates instead of hanging
+        // in chaos mode.
+        if (this.chaosEngine) {
+          const trailing = this.chaosEngine.flush();
+          for (const msg of trailing) {
+            this.rawSend(ws, msg);
+          }
+        }
+      }
+
+      // Only mark the stream ended if we actually emitted the STREAM_END
+      // message. A connection drop aborts the script before this point, leaving
+      // currentStreamId set so RESUME can close the stream.
+      if (this.eventHistory.some((m) => m.type === "STREAM_END" && m.stream_id === streamId)) {
+        this.streamEnded = true;
+        this.currentStreamId = null;
       }
     } finally {
       this.isStreaming = false;
@@ -666,6 +715,8 @@ export class AgentServer {
     this.clientLog = [];
     this.missedPongs = 0;
     this.earlyToolAcks.clear();
+    this.currentStreamId = null;
+    this.streamEnded = false;
     if (this.chaosEngine) {
       this.chaosEngine.reset();
     }
