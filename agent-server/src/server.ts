@@ -34,6 +34,10 @@ export class AgentServer {
   // ── Heartbeat ─────────────────────────────────────────────
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
   private pendingPing: { challenge: string; sentAt: number } | null = null;
+  /** All heartbeat challenges ever sent on this server instance. Used to
+   * accept duplicate or delayed PONGs after a reconnection without logging
+   * them as protocol violations. */
+  private pingChallenges: Set<string> = new Set();
   private missedPongs: number = 0;
   private readonly HEARTBEAT_INTERVAL_MS = (() => {
     const raw = process.env.AGENT_SERVER_HEARTBEAT_INTERVAL_MS;
@@ -64,6 +68,10 @@ export class AgentServer {
 
   // ── Tool ACK tracking ─────────────────────────────────────
   private pendingAcks: Map<string, { resolve: () => void; timeout: ReturnType<typeof setTimeout> }> = new Map();
+  /** Every tool call id emitted by this server instance. Late/duplicate
+   * TOOL_ACKs for known ids are accepted after reconnects instead of being
+   * logged as unexpected. */
+  private toolCallIds: Set<string> = new Set();
 
   // ── Streaming state ───────────────────────────────────────
   private isStreaming: boolean = false;
@@ -275,7 +283,13 @@ export class AgentServer {
 
   private handlePong(echo: string): void {
     if (!this.pendingPing) {
-      this.logClient("PONG", { echo, expected: null }, "unexpected");
+      // Duplicate or replayed PONGs for challenges we have sent are harmless;
+      // only unknown challenges are truly unexpected.
+      this.logClient(
+        "PONG",
+        { echo, expected: null },
+        this.pingChallenges.has(echo) ? "ok" : "unexpected",
+      );
       return;
     }
 
@@ -284,13 +298,26 @@ export class AgentServer {
     if (echo === this.pendingPing.challenge) {
       this.logClient("PONG", { echo, latency_ms: latency }, "ok");
       this.missedPongs = 0;
-    } else {
-      this.logClient("PONG", {
-        echo,
-        expected: this.pendingPing.challenge,
-        latency_ms: latency,
-      }, "wrong_challenge");
+      this.pendingPing = null;
+      if (this.pongTimeoutHandle) {
+        clearTimeout(this.pongTimeoutHandle);
+        this.pongTimeoutHandle = null;
+      }
+      return;
     }
+
+    // A PONG for a known challenge that is not the current one is a delayed or
+    // replayed response (common after RESUME). Do not clear the current ping.
+    if (this.pingChallenges.has(echo)) {
+      this.logClient("PONG", { echo, expected: this.pendingPing.challenge, latency_ms: latency }, "ok");
+      return;
+    }
+
+    this.logClient("PONG", {
+      echo,
+      expected: this.pendingPing.challenge,
+      latency_ms: latency,
+    }, "wrong_challenge");
 
     this.pendingPing = null;
     if (this.pongTimeoutHandle) {
@@ -310,6 +337,10 @@ export class AgentServer {
       clearTimeout(pending.timeout);
       this.pendingAcks.delete(callId);
       pending.resolve();
+    } else if (this.toolCallIds.has(callId)) {
+      // Duplicate or late ack after a timeout/reconnect — the client did send
+      // it, so treat it as a successful ack rather than a violation.
+      this.logClient("TOOL_ACK", { call_id: callId }, "ok");
     } else {
       this.logClient("TOOL_ACK", { call_id: callId }, "unexpected");
     }
@@ -360,6 +391,7 @@ export class AgentServer {
 
           case "tool_call": {
             const callId = `tc_${randomUUID().slice(0, 8)}`;
+            this.toolCallIds.add(callId);
 
             // Send TOOL_CALL
             const callMsg: ServerMessage = {
@@ -373,7 +405,7 @@ export class AgentServer {
             await this.sendMessage(ws, callMsg);
 
             // Wait for TOOL_ACK (with 5s timeout)
-            await this.waitForAck(callId);
+            await this.waitForAck(callId, ws);
 
             // Simulate tool execution delay: 800–2000ms by default, override via env for tests
             const toolExecDelay = process.env.AGENT_SERVER_TOOL_EXEC_DELAY_MS
@@ -512,6 +544,7 @@ export class AgentServer {
         challenge,
       };
 
+      this.pingChallenges.add(challenge);
       this.pendingPing = { challenge, sentAt: Date.now() };
 
       // Record in history
@@ -543,12 +576,17 @@ export class AgentServer {
   // Tool ACK waiting
   // ─────────────────────────────────────────────────────────
 
-  private waitForAck(callId: string): Promise<void> {
+  private waitForAck(callId: string, ws: WebSocket): Promise<void> {
     return new Promise<void>((resolve) => {
       const timeout = setTimeout(() => {
         if (this.pendingAcks.has(callId)) {
-          console.log(`[agent-server] TOOL_ACK timeout for ${callId}`);
-          this.logClient("TOOL_ACK_TIMEOUT", { call_id: callId }, "violation");
+          // Only log a timeout as a client violation if the same connection is
+          // still open. If the connection was dropped/replaced, the ack was lost
+          // by the network, not missed by the client.
+          if (this.activeWs === ws) {
+            console.log(`[agent-server] TOOL_ACK timeout for ${callId}`);
+            this.logClient("TOOL_ACK_TIMEOUT", { call_id: callId }, "violation");
+          }
           this.pendingAcks.delete(callId);
           resolve();
         }

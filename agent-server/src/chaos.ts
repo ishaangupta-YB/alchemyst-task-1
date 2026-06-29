@@ -9,11 +9,17 @@ import { ChaosConfig, ServerMessage } from "./types.js";
 // - Latency spikes
 // - Connection drops (signalled, not executed here)
 // - Corrupt heartbeats
+//
+// Message counting only tracks messages that are actually emitted on the
+// wire. Buffered messages are not counted until they leave the engine, so
+// the configured drop point corresponds to roughly mid-stream rather than
+// the number of times the engine was invoked.
 // ─────────────────────────────────────────────────────────────
 
 export class ChaosEngine {
   private config: ChaosConfig;
-  private messagesSent: number = 0;
+  private emittedCount: number = 0;
+  private hasDroppedConnection: boolean = false;
   private reorderBuffer: ServerMessage[] = [];
   private readonly REORDER_BUFFER_SIZE = 4;
 
@@ -22,7 +28,8 @@ export class ChaosEngine {
   }
 
   reset(): void {
-    this.messagesSent = 0;
+    this.emittedCount = 0;
+    this.hasDroppedConnection = false;
     this.reorderBuffer = [];
   }
 
@@ -30,10 +37,17 @@ export class ChaosEngine {
    * Check if the connection should be dropped.
    * Called before each message send. Returns true if it is time to kill
    * the connection. The caller is responsible for actually closing the socket.
+   * Each engine instance drops at most once.
    */
   shouldDropConnection(): boolean {
-    if (this.config.dropAfterMessages === null) return false;
-    return this.messagesSent >= this.config.dropAfterMessages;
+    if (this.config.dropAfterMessages === null || this.hasDroppedConnection) {
+      return false;
+    }
+    if (this.emittedCount >= this.config.dropAfterMessages) {
+      this.hasDroppedConnection = true;
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -51,8 +65,6 @@ export class ChaosEngine {
    * Also returns a delay in ms to wait before sending.
    */
   process(message: ServerMessage): { messages: ServerMessage[]; delayMs: number } {
-    this.messagesSent++;
-
     const output: ServerMessage[] = [];
     let delayMs = 0;
 
@@ -63,16 +75,18 @@ export class ChaosEngine {
     }
 
     // ── Reorder: buffer messages and shuffle ──────────────
-    if (Math.random() < this.config.reorderProbability) {
+    // Tool-call messages and heartbeats are not held. Holding a TOOL_CALL
+    // starts the server's acknowledgement timer before the client has actually
+    // received it, producing false TOOL_ACK timeouts; holding PINGs makes the
+    // heartbeat challenge/response window unfair.
+    const allowReorder =
+      message.type !== "TOOL_CALL" &&
+      message.type !== "TOOL_RESULT" &&
+      message.type !== "PING";
+    if (allowReorder && Math.random() < this.config.reorderProbability) {
       this.reorderBuffer.push(message);
       if (this.reorderBuffer.length >= this.REORDER_BUFFER_SIZE) {
-        // Fisher-Yates shuffle
-        const buf = [...this.reorderBuffer];
-        for (let i = buf.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [buf[i], buf[j]] = [buf[j], buf[i]];
-        }
-        output.push(...buf);
+        output.push(...this.shuffle([...this.reorderBuffer]));
         this.reorderBuffer = [];
       }
       // If buffer not yet full, return empty — messages are held
@@ -80,12 +94,7 @@ export class ChaosEngine {
     } else {
       // Flush any pending buffer first (in shuffled order), then this message
       if (this.reorderBuffer.length > 0) {
-        const buf = [...this.reorderBuffer, message];
-        for (let i = buf.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [buf[i], buf[j]] = [buf[j], buf[i]];
-        }
-        output.push(...buf);
+        output.push(...this.shuffle([...this.reorderBuffer, message]));
         this.reorderBuffer = [];
       } else {
         output.push(message);
@@ -96,8 +105,16 @@ export class ChaosEngine {
     const finalOutput: ServerMessage[] = [];
     for (const msg of output) {
       finalOutput.push(msg);
+      // Heartbeats are not counted toward the stream drop point; otherwise a
+      // reconnect would consume the drop budget immediately on PING traffic.
+      if (msg.type !== "PING") {
+        this.emittedCount++;
+      }
       if (Math.random() < this.config.duplicateProbability) {
         finalOutput.push(msg); // exact duplicate, same seq
+        if (msg.type !== "PING") {
+          this.emittedCount++;
+        }
       }
     }
 
@@ -109,13 +126,18 @@ export class ChaosEngine {
    */
   flush(): ServerMessage[] {
     if (this.reorderBuffer.length === 0) return [];
-    const buf = [...this.reorderBuffer];
-    // Shuffle before flushing
+    const buf = this.shuffle([...this.reorderBuffer]);
+    this.reorderBuffer = [];
+    this.emittedCount += buf.filter((m) => m.type !== "PING").length;
+    return buf;
+  }
+
+  private shuffle(buf: ServerMessage[]): ServerMessage[] {
+    // Fisher-Yates shuffle
     for (let i = buf.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [buf[i], buf[j]] = [buf[j], buf[i]];
     }
-    this.reorderBuffer = [];
     return buf;
   }
 }
