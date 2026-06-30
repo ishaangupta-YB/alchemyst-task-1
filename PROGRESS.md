@@ -1,7 +1,7 @@
 # Progress — Agent Console
 
 ## Current phase
-Complete — senior review and chaos-mode hardening finished, all BLOCKER/HIGH/MED issues fixed, the mock agent-server integration tests are part of the full verification suite, ports are configurable, the full `npm run test:all` suite completes within a 120s default shell timeout, and the chaos-mode feature branch has been merged into `main` and cleaned up.
+Complete — senior review and chaos-mode hardening finished, all BLOCKER/HIGH/MED issues fixed, the mock agent-server integration tests are part of the full verification suite, ports are configurable, the full `npm run test:all` suite completes within a 120s default shell timeout, the chaos-mode feature branch has been merged into `main` and cleaned up, and the stale merged run branch `gnhf/you-got-stuck-at-las-114fd2` has also been removed.
 
 ## What changed this iteration
 - Recovered from the previous run's OpenCode provider errors by reading the error logs and the worktree state.
@@ -23,6 +23,8 @@ Complete — senior review and chaos-mode hardening finished, all BLOCKER/HIGH/M
   - `npm run test:all`: all verification steps passed in ~130.6s with no orphaned background processes.
   - Ports 3000, 4747, and 4748 were verified free before and after the suite.
 - Confirmed `.AGENT_DONE` exists and the project remains in a green, shippable state.
+- Removed the stale merged run branch `gnhf/you-got-stuck-at-las-114fd2` whose worktree had already been cleaned up; verified no other stale merged branches remain and the only worktree is `main`.
+- Re-verified the tree remains green after the cleanup.
 
 ## Next step
 None. The verification suite is self-validating, the chaos hardening is merged into `main`, the feature-branch worktree is cleaned up, and no further engineering work is required.
