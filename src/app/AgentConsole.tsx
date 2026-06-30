@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, memo, useCallback } from 'react';
 import { useAgentController } from '@/hooks/useAgentController';
 import type { ControllerStatus } from '@/lib/controller';
 import type { StreamBlock, StreamState, TextBlock, ToolCallBlock } from '@/lib/stream';
@@ -101,11 +101,14 @@ export default function AgentConsole(): JSX.Element {
   // Auto-scroll the chat to the bottom only when the user is already near the
   // bottom. This avoids fighting user scrolling and prevents unexpected layout
   // shifts when a TOOL_CALL card interrupts the token stream.
+  // Use 'auto' instead of 'smooth' because 'smooth' queues overlapping scroll
+  // animations when many messages arrive rapidly (common in chaos mode), which
+  // makes the stream feel janky rather than fluid.
   useEffect(() => {
     if (!isUserScrolledUpRef.current) {
       chatScrollRef.current?.scrollTo({
         top: chatScrollRef.current.scrollHeight,
-        behavior: 'smooth',
+        behavior: 'auto',
       });
     }
   }, [snapshot.streams, snapshot.lastProcessedSeq]);
@@ -328,29 +331,30 @@ function StreamView({
           key={block.id}
           block={block}
           isSelected={block.id === selectedBlockId}
-          onSelect={() => onSelectBlock(block.id)}
+          onSelectBlock={onSelectBlock}
         />
       ))}
     </article>
   );
 }
 
-function BlockView({
+const BlockView = memo(function BlockView({
   block,
   isSelected,
-  onSelect,
+  onSelectBlock,
 }: {
   block: StreamBlock;
   isSelected: boolean;
-  onSelect: () => void;
+  onSelectBlock: (id: string) => void;
 }): JSX.Element {
+  const onSelect = useCallback(() => onSelectBlock(block.id), [onSelectBlock, block.id]);
   if (block.kind === 'text') {
     return <TextBlockView block={block} isSelected={isSelected} onSelect={onSelect} />;
   }
   return <ToolCallView block={block} isSelected={isSelected} onSelect={onSelect} />;
-}
+});
 
-function TextBlockView({
+const TextBlockView = memo(function TextBlockView({
   block,
   isSelected,
   onSelect,
@@ -377,9 +381,9 @@ function TextBlockView({
       {block.status === 'streaming' && <span style={{ opacity: 0.6 }}>▋</span>}
     </div>
   );
-}
+});
 
-function ToolCallView({
+const ToolCallView = memo(function ToolCallView({
   block,
   isSelected,
   onSelect,
@@ -447,4 +451,4 @@ function ToolCallView({
       )}
     </div>
   );
-}
+});
