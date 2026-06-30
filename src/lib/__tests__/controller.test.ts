@@ -782,5 +782,31 @@ describe('AgentController', () => {
         newSocket.sent.filter((m) => JSON.parse(m).type === MessageType.PONG),
       ).toHaveLength(0);
     });
+
+    it('does not corrupt resumption state if sendUserMessage races with a socket close', () => {
+      const { controller, socket, sockets } = createController();
+      openSocket(socket);
+      controller.sendUserMessage('first');
+
+      socket.dispatchEvent(
+        serverMessage({ type: MessageType.TOKEN, seq: 1, stream_id: 's1', text: 'A' }),
+      );
+      expect(controller.getSnapshot().lastProcessedSeq).toBe(1);
+
+      // Simulate chaos dropping the connection right after the send button was
+      // enabled but before sendUserMessage executes.
+      socket.dispatchEvent(new CloseEvent('close'));
+      controller.sendUserMessage('second');
+
+      // The message must not have been sent and seq state must stay intact so
+      // the upcoming RESUME requests the correct replay point.
+      expect(controller.getSnapshot().lastProcessedSeq).toBe(1);
+
+      jest.advanceTimersByTime(500);
+      const newSocket = sockets[sockets.length - 1];
+      openSocket(newSocket);
+
+      expect(JSON.parse(newSocket.sent[0])).toEqual({ type: MessageType.RESUME, last_seq: 1 });
+    });
   });
 });

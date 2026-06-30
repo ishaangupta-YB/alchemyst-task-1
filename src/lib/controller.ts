@@ -327,6 +327,14 @@ export class AgentController {
   }
 
   sendUserMessage(content: string): void {
+    // Guard against sending while the socket is not open. In chaos mode the
+    // connection can drop between the UI enabling the send button and this
+    // method running; resetting sequence state before checking the socket would
+    // corrupt the next RESUME (it would request a replay from seq 0).
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
     // The server resets seq and event history for every new user message
     // (server.ts:208-211). Reset the client-side sequence tracker too, and
     // drop pending acknowledgements for the previous aborted stream.

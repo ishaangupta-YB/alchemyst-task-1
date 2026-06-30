@@ -34,6 +34,10 @@ export class AgentServer {
   // ── Heartbeat ─────────────────────────────────────────────
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
   private pendingPing: { challenge: string; sentAt: number } | null = null;
+  /** All heartbeat challenges ever sent on this server instance. Used to
+   * accept duplicate or delayed PONGs after a reconnection without logging
+   * them as protocol violations. */
+  private pingChallenges: Set<string> = new Set();
   private missedPongs: number = 0;
   private readonly HEARTBEAT_INTERVAL_MS = (() => {
     const raw = process.env.AGENT_SERVER_HEARTBEAT_INTERVAL_MS;
@@ -64,10 +68,26 @@ export class AgentServer {
 
   // ── Tool ACK tracking ─────────────────────────────────────
   private pendingAcks: Map<string, { resolve: () => void; timeout: ReturnType<typeof setTimeout> }> = new Map();
+  /** Every tool call id emitted by this server instance. Late/duplicate
+   * acknowledgements for known ids are accepted after reconnects instead of
+   * being logged as unexpected. */
+  private toolCallIds: Set<string> = new Set();
+  /** Tool call ids for which a TOOL_ACK arrived before `waitForAck` had a
+   * chance to register its pending timer. This can happen in chaos mode when a
+   * latency-spiked TOOL_CALL is acked by the client before the server's event
+   * loop reaches the post-send acknowledgement waiter. */
+  private earlyToolAcks: Set<string> = new Set();
 
   // ── Streaming state ───────────────────────────────────────
   private isStreaming: boolean = false;
   private streamAbortController: AbortController | null = null;
+
+  // ── Script resumption ─────────────────────────────────────
+  /** Stream id of the active turn. Kept after a disconnect so RESUME can
+   * close a stream whose execution was aborted by a chaos drop. */
+  private currentStreamId: string | null = null;
+  /** Whether the active turn has already emitted STREAM_END. */
+  private streamEnded: boolean = false;
 
   // ── Chaos ─────────────────────────────────────────────────
   private chaosEngine: ChaosEngine | null = null;
@@ -232,6 +252,8 @@ export class AgentServer {
     // (keep the client log — it persists across turns)
     this.seq = 0;
     this.eventHistory = [];
+    this.currentStreamId = null;
+    this.streamEnded = false;
 
     if (this.chaosEngine) {
       this.chaosEngine.reset();
@@ -261,12 +283,31 @@ export class AgentServer {
       this.rawSend(ws, msg);
     }
 
-    // If stream was in progress when connection dropped, resume it
-    // The abortStream() was called on disconnect, so the script
-    // stopped. We don't auto-resume the script — the replayed events
-    // give the client everything that was sent before the drop.
-    // For a real system you'd resume the script, but for this test
-    // server the replay is sufficient.
+    // If a chaos drop aborted the script before STREAM_END was emitted, close
+    // the stream now so the client leaves the streaming state instead of
+    // waiting forever for messages that the server will not produce.
+    if (this.currentStreamId && !this.streamEnded) {
+      const alreadyEnded = this.eventHistory.some(
+        (m) => m.type === "STREAM_END" && m.stream_id === this.currentStreamId,
+      );
+      if (!alreadyEnded) {
+        console.log(`[agent-server] Resume closing aborted stream ${this.currentStreamId}`);
+        const endMsg: ServerMessage = {
+          type: "STREAM_END",
+          seq: this.nextSeq(),
+          stream_id: this.currentStreamId,
+        };
+        this.eventHistory.push(endMsg);
+        this.sendMessage(ws, endMsg);
+        // STREAM_END may itself be held by the chaos reorder buffer; flush it.
+        if (this.chaosEngine) {
+          const trailing = this.chaosEngine.flush();
+          for (const msg of trailing) {
+            this.rawSend(ws, msg);
+          }
+        }
+      }
+    }
   }
 
   // ─────────────────────────────────────────────────────────
@@ -275,7 +316,13 @@ export class AgentServer {
 
   private handlePong(echo: string): void {
     if (!this.pendingPing) {
-      this.logClient("PONG", { echo, expected: null }, "unexpected");
+      // Duplicate or replayed PONGs for challenges we have sent are harmless;
+      // only unknown challenges are truly unexpected.
+      this.logClient(
+        "PONG",
+        { echo, expected: null },
+        this.pingChallenges.has(echo) ? "ok" : "unexpected",
+      );
       return;
     }
 
@@ -284,13 +331,29 @@ export class AgentServer {
     if (echo === this.pendingPing.challenge) {
       this.logClient("PONG", { echo, latency_ms: latency }, "ok");
       this.missedPongs = 0;
-    } else {
-      this.logClient("PONG", {
-        echo,
-        expected: this.pendingPing.challenge,
-        latency_ms: latency,
-      }, "wrong_challenge");
+      this.pendingPing = null;
+      if (this.pongTimeoutHandle) {
+        clearTimeout(this.pongTimeoutHandle);
+        this.pongTimeoutHandle = null;
+      }
+      return;
     }
+
+    // A PONG for a known challenge that is not the current one is a delayed or
+    // replayed response (common after RESUME or chaos latency). Clearing the
+    // missed-pong counter here prevents false connection termination when the
+    // client was alive but its response was simply queued behind other traffic.
+    if (this.pingChallenges.has(echo)) {
+      this.logClient("PONG", { echo, expected: this.pendingPing.challenge, latency_ms: latency }, "ok");
+      this.missedPongs = 0;
+      return;
+    }
+
+    this.logClient("PONG", {
+      echo,
+      expected: this.pendingPing.challenge,
+      latency_ms: latency,
+    }, "wrong_challenge");
 
     this.pendingPing = null;
     if (this.pongTimeoutHandle) {
@@ -310,6 +373,15 @@ export class AgentServer {
       clearTimeout(pending.timeout);
       this.pendingAcks.delete(callId);
       pending.resolve();
+    } else if (this.toolCallIds.has(callId)) {
+      // Duplicate or late ack after a timeout/reconnect — the client did send
+      // it, so treat it as a successful ack rather than a violation.
+      this.logClient("TOOL_ACK", { call_id: callId }, "ok");
+      // Remember that we already saw the ack so a subsequent `waitForAck`
+      // (which can be entered after a chaos-engine delay yields the event loop)
+      // resolves immediately instead of waiting for a timeout that would be
+      // logged as a false protocol violation.
+      this.earlyToolAcks.add(callId);
     } else {
       this.logClient("TOOL_ACK", { call_id: callId }, "unexpected");
     }
@@ -321,6 +393,8 @@ export class AgentServer {
 
   private async runScript(ws: WebSocket, script: typeof import("./scripts.js").RESPONSE_SCRIPTS[number]): Promise<void> {
     const streamId = `s_${randomUUID().slice(0, 8)}`;
+    this.currentStreamId = streamId;
+    this.streamEnded = false;
     const abort = new AbortController();
     this.streamAbortController = abort;
     this.isStreaming = true;
@@ -360,6 +434,7 @@ export class AgentServer {
 
           case "tool_call": {
             const callId = `tc_${randomUUID().slice(0, 8)}`;
+            this.toolCallIds.add(callId);
 
             // Send TOOL_CALL
             const callMsg: ServerMessage = {
@@ -373,7 +448,7 @@ export class AgentServer {
             await this.sendMessage(ws, callMsg);
 
             // Wait for TOOL_ACK (with 5s timeout)
-            await this.waitForAck(callId);
+            await this.waitForAck(callId, ws);
 
             // Simulate tool execution delay: 800–2000ms by default, override via env for tests
             const toolExecDelay = process.env.AGENT_SERVER_TOOL_EXEC_DELAY_MS
@@ -406,7 +481,8 @@ export class AgentServer {
 
       // Stream end
       if (!abort.signal.aborted && ws.readyState === WebSocket.OPEN) {
-        // Flush any remaining chaos buffer
+        // Flush any remaining chaos buffer before sending the end marker so the
+        // client receives all reordered messages prior to STREAM_END.
         if (this.chaosEngine) {
           const remaining = this.chaosEngine.flush();
           for (const msg of remaining) {
@@ -420,6 +496,24 @@ export class AgentServer {
           stream_id: streamId,
         };
         await this.sendMessage(ws, endMsg);
+
+        // STREAM_END itself may have been held in the reorder buffer. Flush any
+        // trailing messages so the stream actually terminates instead of hanging
+        // in chaos mode.
+        if (this.chaosEngine) {
+          const trailing = this.chaosEngine.flush();
+          for (const msg of trailing) {
+            this.rawSend(ws, msg);
+          }
+        }
+      }
+
+      // Only mark the stream ended if we actually emitted the STREAM_END
+      // message. A connection drop aborts the script before this point, leaving
+      // currentStreamId set so RESUME can close the stream.
+      if (this.eventHistory.some((m) => m.type === "STREAM_END" && m.stream_id === streamId)) {
+        this.streamEnded = true;
+        this.currentStreamId = null;
       }
     } finally {
       this.isStreaming = false;
@@ -512,6 +606,7 @@ export class AgentServer {
         challenge,
       };
 
+      this.pingChallenges.add(challenge);
       this.pendingPing = { challenge, sentAt: Date.now() };
 
       // Record in history
@@ -543,12 +638,25 @@ export class AgentServer {
   // Tool ACK waiting
   // ─────────────────────────────────────────────────────────
 
-  private waitForAck(callId: string): Promise<void> {
+  private waitForAck(callId: string, ws: WebSocket): Promise<void> {
+    // An ack may have arrived before we could register the waiter (e.g. the
+    // client acked a TOOL_CALL while the chaos engine was still delaying it).
+    // Resolve instantly in that case and avoid a spurious timeout violation.
+    if (this.earlyToolAcks.has(callId)) {
+      this.earlyToolAcks.delete(callId);
+      return Promise.resolve();
+    }
+
     return new Promise<void>((resolve) => {
       const timeout = setTimeout(() => {
         if (this.pendingAcks.has(callId)) {
-          console.log(`[agent-server] TOOL_ACK timeout for ${callId}`);
-          this.logClient("TOOL_ACK_TIMEOUT", { call_id: callId }, "violation");
+          // Only log a timeout as a client violation if the same connection is
+          // still open. If the connection was dropped/replaced, the ack was lost
+          // by the network, not missed by the client.
+          if (this.activeWs === ws) {
+            console.log(`[agent-server] TOOL_ACK timeout for ${callId}`);
+            this.logClient("TOOL_ACK_TIMEOUT", { call_id: callId }, "violation");
+          }
           this.pendingAcks.delete(callId);
           resolve();
         }
@@ -606,6 +714,9 @@ export class AgentServer {
     this.eventHistory = [];
     this.clientLog = [];
     this.missedPongs = 0;
+    this.earlyToolAcks.clear();
+    this.currentStreamId = null;
+    this.streamEnded = false;
     if (this.chaosEngine) {
       this.chaosEngine.reset();
     }

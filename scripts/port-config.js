@@ -17,6 +17,12 @@ const AGENT_SERVER_INTEGRATION_PORT = parseInt(
   10,
 );
 
+/** @type {number} */
+const AGENT_SERVER_CONTROLLER_CHAOS_PORT = parseInt(
+  process.env.AGENT_SERVER_CONTROLLER_CHAOS_PORT || '4746',
+  10,
+);
+
 const AGENT_WS_URL =
   process.env.AGENT_WS_URL || `ws://127.0.0.1:${BACKEND_PORT}/ws`;
 const AGENT_HEALTH_URL =
@@ -26,6 +32,7 @@ module.exports = {
   UI_PORT,
   BACKEND_PORT,
   AGENT_SERVER_INTEGRATION_PORT,
+  AGENT_SERVER_CONTROLLER_CHAOS_PORT,
   AGENT_WS_URL,
   AGENT_HEALTH_URL,
 };
